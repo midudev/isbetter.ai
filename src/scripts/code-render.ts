@@ -13,10 +13,6 @@ hljs.registerLanguage("xml", xml);
 hljs.registerLanguage("css", css);
 hljs.registerLanguage("javascript", javascript);
 
-export function formatCode(code: string): string {
-  return code;
-}
-
 export function highlightCode(code: string): string {
   try {
     return hljs.highlight(code, { language: "xml" }).value;
