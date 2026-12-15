@@ -13,8 +13,10 @@ import {
   extractCode,
   hasIncompleteCodeFence,
   statsRowHTML,
+  statPills,
   thoughtsHTML,
   doneContentHTML,
+  highlightVisibleCode,
   openHardenedPreview,
   loadHistory,
   saveHistory,
@@ -28,8 +30,13 @@ import {
   installMetricTooltips,
   installTimelineTracking,
   installPreviewFade,
+  installStickyHeaderOffset,
+  pressKeycap,
+  refreshToggleCheck,
+  refreshToolbarToggle,
   restartPreview,
   modelBadge,
+  siteOverlayOpen,
   type Battle,
   type BlindBattleState,
   type HistoryResult,
@@ -38,7 +45,7 @@ import {
 } from "./lib";
 import { toSharedBattleData } from "./shared-battle";
 import { PROVIDERS, PROVIDER_IDS, priceFor } from "./providers/registry";
-import { localEndpointBlockReason, localFetchInit } from "./providers/local-endpoint";
+import { fetchLocalModels, localBaseUrl, localEndpointBlockReason, localFetchInit } from "./providers/local-endpoint";
 import { SSEDecoder, type SSEEvent } from "./providers/sse";
 import type { ModelInfo, ProviderId, UsageInfo } from "./providers/types";
 import { play } from "cuelume";
@@ -101,7 +108,6 @@ interface Entry {
   raw: string;
   reasoning: string; // the model's streamed chain-of-thought
   code: string; // raw extracted HTML (used for preview + open-in-tab)
-  codeHtml: string; // highlighted HTML markup (used for the code view)
   error: string;
   warning: string;
   promptTokens: number;
@@ -117,12 +123,10 @@ interface Entry {
   costKnown: boolean;
   metrics: MetricSample[];
   cached: boolean;
-  view?: ViewMode; // per-card view override (auto-set to preview on finish)
   waitingDismissed: boolean;
   prompt: string; // user prompt this result was generated for (for caching)
   system: string; // system prompt this result was generated for
   el: HTMLElement;
-  timer?: number;
   startedAt: number;
 }
 
@@ -150,13 +154,10 @@ const keys = Object.fromEntries(
 const keyFor = (p: ProviderId) => keys[p] || "";
 const hasCreds = (p: ProviderId) => keyFor(p).trim() !== "";
 
-// Local endpoints are derived from its base URL (stored in the key slot);
-// every other provider uses its fixed URLs.
-const trimBase = (u: string) => u.trim().replace(/\/+$/, "");
-const modelsUrlFor = (p: ProviderId) =>
-  p === "local" ? `${trimBase(keyFor("local"))}/models` : PROVIDERS[p].modelsUrl;
-const chatUrlFor = (p: ProviderId) =>
-  p === "local" ? `${trimBase(keyFor("local"))}/chat/completions` : PROVIDERS[p].chatUrl;
+// Keep discovery and chat on the same base. A restored selection can run
+// immediately, before the model list has finished loading.
+let localDiscovery: ReturnType<typeof fetchLocalModels> | undefined;
+const catalogRequests = new Map<ProviderId, AbortController>();
 
 /** Temporarily off while public publish / security review is reviewed. */
 const SHARE_PUBLIC_ENABLED = false;
@@ -186,7 +187,6 @@ const providerModels = Object.fromEntries(
   PROVIDER_IDS.map((provider) => [provider, [] as ModelInfo[]]),
 ) as Record<ProviderId, ModelInfo[]>;
 const catalog = new Map<string, ModelInfo>(); // composite key → model info
-const loadedProviders = new Set<ProviderId>();
 const providerErrors = new Map<ProviderId, string>();
 type DropdownProvider = ProviderId | "all";
 let dropdownProvider: DropdownProvider = "all";
@@ -291,6 +291,8 @@ function refreshKeyUI() {
   reorderProviderTabs();
 }
 function openKeyModal(message = "") {
+  for (const hint of document.querySelectorAll("[data-connector-origin]"))
+    hint.textContent = location.origin === "https://isbetter.ai" ? "" : ` ${location.origin}`;
   dialogReturnFocus = document.activeElement as HTMLElement | null;
   for (const p of PROVIDER_IDS) {
     const inp = $<HTMLInputElement>(`#api-key-${p}`);
@@ -310,14 +312,28 @@ els.keyCancel.addEventListener("click", closeKeyModal);
 els.keyBackdrop.addEventListener("click", closeKeyModal);
 els.keySave.addEventListener("click", () => {
   for (const p of PROVIDER_IDS) {
+    const input = $<HTMLInputElement>(`#api-key-${p}`);
+    const value = input.value.trim();
+    if (!value) continue;
+    try {
+      if (p === "local") input.value = localBaseUrl(value);
+      if (p.startsWith("opencode-")) PROVIDERS[p].headers(value);
+    } catch (error) {
+      els.keyMessage.textContent = (error as Error).message;
+      els.keyMessage.classList.remove("hidden");
+      input.focus();
+      return;
+    }
+  }
+  for (const p of PROVIDER_IDS) {
     const inp = $<HTMLInputElement>(`#api-key-${p}`);
     const val = inp?.value.trim() || "";
-    const changed = val !== keys[p];
+    if (val === keys[p] && !providerErrors.has(p)) continue;
     keys[p] = val;
     if (val) localStorage.setItem(keyLS(p), val);
     else localStorage.removeItem(keyLS(p));
     // Refresh additions and clear catalogs whose credential was removed.
-    if (changed) loadProviderModels(p);
+    loadProviderModels(p);
   }
   play("success");
   refreshKeyUI();
@@ -339,45 +355,55 @@ PROVIDER_IDS.forEach((p) => {
  * answered — name the likely cause instead of guessing CORS every time.
  */
 function blockedMessage(p: ProviderId): string {
+  if (p.startsWith("opencode-"))
+    return `Start the ${PROVIDERS[p].name} connector for ${location.origin} and allow local network access.`;
   if (p !== "local") {
     return `Browser access to ${PROVIDERS[p].name} was blocked (likely CORS). Use this model through OpenRouter.`;
   }
   return (
-    localEndpointBlockReason(keyFor("local")) ??
+    localEndpointBlockReason(localBaseUrl(keyFor("local"))) ??
     "The local server did not answer. Check that it is running and that it allows CORS from this origin."
   );
 }
 
 async function loadProviderModels(p: ProviderId) {
   const prov = PROVIDERS[p];
+  catalogRequests.get(p)?.abort();
+  catalogRequests.delete(p);
+  providerErrors.delete(p);
+  for (const model of providerModels[p]) catalog.delete(provKey(p, model.id));
+  providerModels[p] = [];
+  if (p === "local") localDiscovery = undefined;
   if (!hasCreds(p)) {
-    providerModels[p] = [];
-    if (dropdownProvider === p || dropdownProvider === "all") renderModelList();
+    renderChips();
+    renderModelList();
     return;
   }
+  const controller = new AbortController();
+  const { signal } = controller;
+  catalogRequests.set(p, controller);
+  renderModelList();
   try {
-    providerErrors.delete(p);
-    // A GET carrying custom headers (Content-Type, auth…) is a non-simple
-    // request and triggers a CORS preflight. `local` servers like LM Studio
-    // don't answer OPTIONS with CORS headers, so we send a bare GET — no auth
-    // is needed to list local models anyway.
-    const res = await fetch(
-      modelsUrlFor(p),
-      p !== "local"
-        ? { headers: prov.headers(keyFor(p)) }
-        : localFetchInit(keyFor("local")),
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    if (p === "local") localDiscovery = fetchLocalModels(keyFor(p), signal);
+    const local = p === "local" ? await localDiscovery : null;
+    const res = local?.response ?? await fetch(prov.modelsUrl, { headers: prov.headers(keyFor(p)), signal });
+    if (!res.ok) {
+      if (local && res.status === 404) throw new Error("Models endpoint not found. Check the server base URL and /v1 prefix.");
+      if (p.startsWith("opencode-") && res.status === 401) throw new Error("Check the pairing code from the local connector.");
+      throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    }
     const json = await res.json();
+    if (signal.aborted) return;
     providerModels[p] = prov.parseModels(json).sort((a, b) => a.id.localeCompare(b.id));
     for (const m of providerModels[p]) catalog.set(provKey(p, m.id), m);
   } catch (error) {
-    providerModels[p] = [];
+    if (signal.aborted) return;
     const message = error instanceof Error ? error.message : "Request failed";
-    providerErrors.set(p, message === "Failed to fetch" ? blockedMessage(p) : message);
+    providerErrors.set(p, error instanceof TypeError ? blockedMessage(p) : message);
+  } finally {
+    if (catalogRequests.get(p) === controller) catalogRequests.delete(p);
   }
-  loadedProviders.add(p);
-  renderChips(); // names may have resolved
+  if (selected.some((key) => parseKey(key).provider === p)) renderChips();
   if (dropdownProvider === p || dropdownProvider === "all") renderModelList();
 }
 
@@ -454,11 +480,11 @@ function renderChips() {
     const { provider, id } = parseKey(key);
     const chip = document.createElement("div");
     chip.className =
-      "model-chip group flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--color-line-hi)] bg-[var(--color-panel-hi)] py-1.5 pl-2.5 pr-1.5 text-[12px] font-medium text-[var(--color-ink)] shadow-sm";
+      "model-chip group flex min-h-10 items-center gap-1.5 rounded-[var(--radius-m)] border border-[var(--color-line-hi)] bg-[var(--color-panel-hi)] py-1.5 pl-2 pr-1.5 text-[13px] font-medium text-[var(--color-ink)]";
     chip.innerHTML = `
       ${modelBadge(provider, id)}
       <span class="max-w-[13rem] truncate" title="${esc(key)}">${esc(contenderName(key))}</span>
-      <button data-remove="${esc(key)}" class="grid size-5 place-items-center rounded text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-line)] hover:text-[var(--color-ink)]" title="remove">
+      <button data-remove="${esc(key)}" class="grid size-6 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--bg-3)] hover:text-[var(--color-ink)]" title="Remove" aria-label="Remove ${esc(contenderName(key))}">
         ${svg("i-x", "size-3.5")}
       </button>`;
     frag.appendChild(chip);
@@ -477,6 +503,7 @@ els.chips.addEventListener("click", (e) => {
 });
 
 function renderModelList() {
+  if (els.dropdown.classList.contains("hidden")) return;
   // provider tab highlight
   els.dropdown.querySelectorAll<HTMLElement>("[data-provtab]").forEach((t) => {
     const on = t.dataset.provtab === dropdownProvider;
@@ -488,41 +515,40 @@ function renderModelList() {
   });
 
   const q = els.search.value.trim().toLowerCase();
-  const qraw = els.search.value.trim();
   const visibleProviders =
     dropdownProvider === "all" ? PROVIDER_IDS.filter(hasCreds) : [dropdownProvider];
-  const models = visibleProviders.flatMap((provider) =>
-    providerModels[provider].map((model) => ({ provider, model })),
-  );
-  const matches = (q
-    ? models.filter(
-        ({ model }) =>
-          model.id.toLowerCase().includes(q) || model.name.toLowerCase().includes(q),
-      )
-    : models
-  ).slice(0, 80);
+  const hasModels = visibleProviders.some((provider) => providerModels[provider].length);
+  const matches: { provider: ProviderId; model: ModelInfo }[] = [];
+  for (const provider of visibleProviders) {
+    for (const model of providerModels[provider]) {
+      if (q && !model.id.toLowerCase().includes(q) && !model.name.toLowerCase().includes(q)) continue;
+      matches.push({ provider, model });
+      if (matches.length === 80) break;
+    }
+    if (matches.length === 80) break;
+  }
 
   let html = "";
   if (dropdownProvider === "all") {
     if (!visibleProviders.length) {
-      html += `<li class="px-3 py-6 text-center text-[11px] leading-relaxed text-[var(--color-ink-faint)]">Add a provider API key to search its models.<br/><button data-openkeys class="mt-2 text-[var(--color-accent)] underline-offset-2 hover:underline">add key</button></li>`;
-    } else if (!models.length) {
-      const loading = visibleProviders.some((provider) => !loadedProviders.has(provider));
+      html += `<li class="px-3 py-6 text-center text-[12px] leading-relaxed text-[var(--color-ink-faint)]">Add a provider API key to search its models.<br/><button data-openkeys class="mt-2 font-medium text-[var(--color-ink)] underline decoration-[var(--line-3)] underline-offset-4 transition-colors hover:decoration-[var(--color-ink)]">Add key</button></li>`;
+    } else if (!hasModels) {
+      const loading = visibleProviders.some((provider) => catalogRequests.has(provider));
       const failed = visibleProviders.some((provider) => providerErrors.has(provider));
       html += failed && !loading
-        ? `<li class="px-3 py-6 text-center text-[11px] leading-relaxed text-red-400/90">Could not load models from the configured providers.<br/><button data-openkeys class="mt-2 text-[var(--color-accent)] underline-offset-2 hover:underline">check credentials</button></li>`
-        : `<li class="px-3 py-6 text-center text-[var(--color-ink-faint)]">${loading ? "loading models…" : "no models"}</li>`;
+        ? `<li class="px-3 py-6 text-center text-[12px] leading-relaxed text-red-400/90">${visibleProviders.map((id) => esc(providerErrors.get(id) || "")).filter(Boolean).join("<br/>")}<br/><button data-openkeys class="mt-2 font-medium text-[var(--color-ink)] underline decoration-[var(--line-3)] underline-offset-4 transition-colors hover:decoration-[var(--color-ink)]">Check credentials</button></li>`
+        : `<li class="px-3 py-6 text-center text-[var(--color-ink-faint)]">${loading ? "Loading models…" : "No models"}</li>`;
     }
   } else {
     const prov = PROVIDERS[dropdownProvider];
     if (!hasCreds(dropdownProvider)) {
       const what = dropdownProvider === "local" ? "base URL" : "API key";
-      const cta = dropdownProvider === "local" ? "set base URL" : "add key";
-      html += `<li class="px-3 py-6 text-center text-[11px] leading-relaxed text-[var(--color-ink-faint)]">Set your ${esc(prov.name)} ${what} to list its models.<br/><button data-openkeys class="mt-2 text-[var(--color-accent)] underline-offset-2 hover:underline">${cta}</button></li>`;
+      const cta = dropdownProvider === "local" ? "Set base URL" : "Add key";
+      html += `<li class="px-3 py-6 text-center text-[12px] leading-relaxed text-[var(--color-ink-faint)]">Set your ${esc(prov.name)} ${what} to list its models.<br/><button data-openkeys class="mt-2 font-medium text-[var(--color-ink)] underline decoration-[var(--line-3)] underline-offset-4 transition-colors hover:decoration-[var(--color-ink)]">${cta}</button></li>`;
     } else if (providerErrors.has(dropdownProvider)) {
-      html += `<li class="px-3 py-6 text-center text-[11px] leading-relaxed text-red-400/90">${esc(providerErrors.get(dropdownProvider)!)}<br/><button data-openkeys class="mt-2 text-[var(--color-accent)] underline-offset-2 hover:underline">check credentials</button></li>`;
-    } else if (!models.length) {
-      html += `<li class="px-3 py-6 text-center text-[var(--color-ink-faint)]">${loadedProviders.has(dropdownProvider) ? "no models" : "loading models…"}</li>`;
+      html += `<li class="px-3 py-6 text-center text-[12px] leading-relaxed text-red-400/90">${esc(providerErrors.get(dropdownProvider)!)}<br/><button data-openkeys class="mt-2 font-medium text-[var(--color-ink)] underline decoration-[var(--line-3)] underline-offset-4 transition-colors hover:decoration-[var(--color-ink)]">Check credentials</button></li>`;
+    } else if (!hasModels) {
+      html += `<li class="px-3 py-6 text-center text-[var(--color-ink-faint)]">${catalogRequests.has(dropdownProvider) ? "Loading models…" : "No models"}</li>`;
     }
   }
   for (const { provider, model: m } of matches) {
@@ -533,7 +559,7 @@ function renderModelList() {
     html += `
       <li>
         <button role="option" aria-selected="${on}" data-add="${esc(key)}" ${disabled ? 'disabled aria-disabled="true"' : ""} class="flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors ${disabled ? "cursor-not-allowed opacity-40" : "hover:bg-[var(--color-panel-hi)]"}">
-          <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded border ${on ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-black" : "border-[var(--color-line-hi)] text-transparent"}">
+          <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded border ${on ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border-[var(--color-line-hi)] text-transparent"}">
             ${svg("i-check", "size-3")}
           </span>
           <span class="min-w-0 flex-1">
@@ -541,13 +567,13 @@ function renderModelList() {
               ${modelBadge(provider, m.id)}
               <span class="block min-w-0 truncate text-[var(--color-ink)]">${esc(m.name)}</span>
             </span>
-            <span class="mt-0.5 block truncate font-mono text-[10px] text-[var(--color-ink-faint)]">${esc(m.id)}${price ? " · " + price : ""}</span>
+            <span class="mt-0.5 block truncate font-mono text-[11px] text-[var(--color-ink-faint)]">${esc(m.id)}${price ? " · " + price : ""}</span>
           </span>
         </button>
       </li>`;
   }
-  if (!matches.length && models.length && qraw) {
-    html += `<li class="px-3 py-6 text-center text-[var(--color-ink-faint)]">no matches</li>`;
+  if (!matches.length && hasModels && q) {
+    html += `<li class="px-3 py-6 text-center text-[var(--color-ink-faint)]">No matches</li>`;
   }
 
   // Replacing innerHTML drops the node that held focus, so a keyboard user who
@@ -586,8 +612,6 @@ els.dropdown.addEventListener("click", (e) => {
   if (!tab) return;
   dropdownProvider = tab.dataset.provtab as DropdownProvider;
   els.search.value = "";
-  if (dropdownProvider !== "all" && !loadedProviders.has(dropdownProvider))
-    loadProviderModels(dropdownProvider);
   renderModelList();
 });
 els.dropdown.addEventListener("keydown", (event) => {
@@ -612,8 +636,6 @@ function toggleDropdown(open?: boolean) {
   els.addBtn.setAttribute("aria-expanded", String(show));
   if (show) {
     els.search.value = "";
-    if (dropdownProvider !== "all" && !loadedProviders.has(dropdownProvider))
-      loadProviderModels(dropdownProvider);
     renderModelList();
     setTimeout(() => els.search.focus(), 20);
   }
@@ -683,8 +705,9 @@ els.sysReset.addEventListener("click", () => {
 function refreshViewTabs() {
   els.viewControls.querySelectorAll<HTMLElement>(".view-tab").forEach((tab) => {
     const on = tab.dataset.mode === viewMode;
-    tab.classList.toggle("bg-[var(--color-panel-hi)]", on);
-    tab.classList.toggle("text-[var(--color-accent)]", on);
+    tab.classList.toggle("bg-[var(--bg-3)]", on);
+    tab.classList.toggle("text-[var(--color-ink)]", on);
+    tab.classList.toggle("shadow-[0_0_0_1px_var(--line-2)]", on);
     tab.classList.toggle("text-[var(--color-ink-dim)]", !on);
     tab.classList.toggle("hover:bg-[var(--color-panel-hi)]", !on);
     tab.classList.toggle("hover:text-[var(--color-ink)]", !on);
@@ -692,19 +715,15 @@ function refreshViewTabs() {
     tab.tabIndex = on ? 0 : -1;
   });
 }
-// Effective view for a card: its own override (auto-set to preview on finish)
-// or the global view chosen via the tabs.
-const viewOf = (e: Entry) => e.view ?? viewMode;
-
 function setView(mode: ViewMode) {
+  if (mode === viewMode) return;
   viewMode = mode;
   localStorage.setItem(LS.view, viewMode);
   refreshViewTabs();
-  // A deliberate tab click applies to every card — drop per-card overrides.
-  entries.forEach((entry) => {
-    entry.view = undefined;
-    renderContent(entry);
-  });
+  // Loading and streaming cards always show live output.
+  for (const entry of entries.values()) {
+    if (entry.state === "done") renderContent(entry);
+  }
 }
 els.viewControls.addEventListener("click", (e) => {
   const tab = (e.target as HTMLElement).closest(".view-tab") as HTMLElement;
@@ -727,17 +746,15 @@ els.viewControls.addEventListener("keydown", (event) => {
 });
 
 /* ----- scroll link: scroll every result pane together ------------------- */
-function refreshToggleCheck(element: HTMLElement, active: boolean) {
-  element.classList.toggle("border-[var(--color-accent)]", active);
-  element.classList.toggle("bg-[var(--color-accent)]", active);
-  element.classList.toggle("text-black", active);
-  element.classList.toggle("border-[var(--color-line-hi)]", !active);
-  element.classList.toggle("text-transparent", !active);
+/** Pressed look for a toggle in the composer (bordered control surface). */
+function refreshComposerToggle(element: HTMLElement, active: boolean) {
+  element.classList.toggle("border-[var(--line-3)]", active);
+  element.classList.toggle("bg-[var(--bg-2)]", active);
+  element.classList.toggle("text-[var(--color-ink)]", active);
+  element.classList.toggle("text-[var(--color-ink-dim)]", !active);
 }
 function refreshScrollBtn() {
-  els.scrollBtn.classList.toggle("border-[var(--color-accent)]", scrollLink);
-  els.scrollBtn.classList.toggle("text-[var(--color-accent)]", scrollLink);
-  els.scrollBtn.classList.toggle("text-[var(--color-ink-dim)]", !scrollLink);
+  refreshToolbarToggle(els.scrollBtn, scrollLink);
   els.scrollBtn.setAttribute("aria-pressed", String(scrollLink));
   refreshToggleCheck(els.scrollCheck, scrollLink);
 }
@@ -772,9 +789,7 @@ function setBlindOrder(order: string[]) {
 
 function refreshBlindUI() {
   els.blindIcon.setAttribute("href", blindMode ? "#i-eye-off" : "#i-eye");
-  els.blindBtn.classList.toggle("border-[var(--color-accent)]", blindMode);
-  els.blindBtn.classList.toggle("text-[var(--color-accent)]", blindMode);
-  els.blindBtn.classList.toggle("text-[var(--color-ink-dim)]", !blindMode);
+  refreshComposerToggle(els.blindBtn, blindMode);
   els.blindBtn.setAttribute("aria-pressed", String(blindMode));
   refreshToggleCheck(els.blindCheck, blindMode);
   // Blind can be toggled on finished or in-progress results; only block the
@@ -786,9 +801,7 @@ function refreshBlindUI() {
   const identitiesHidden = isConcealed();
   els.resultsBlindBtn.classList.toggle("hidden", !hasResults);
   els.resultsBlindBtn.classList.toggle("flex", hasResults);
-  els.resultsBlindBtn.classList.toggle("border-[var(--color-accent)]", blindMode);
-  els.resultsBlindBtn.classList.toggle("text-[var(--color-accent)]", blindMode);
-  els.resultsBlindBtn.classList.toggle("text-[var(--color-ink-dim)]", !blindMode);
+  refreshToolbarToggle(els.resultsBlindBtn, blindMode);
   els.resultsBlindBtn.setAttribute("aria-pressed", String(blindMode));
   els.resultsBlindIcon.setAttribute("href", blindMode ? "#i-eye-off" : "#i-eye");
   refreshToggleCheck(els.resultsBlindCheck, blindMode);
@@ -867,9 +880,7 @@ function refreshSharePublicUI() {
     return;
   }
   els.sharePublicIcon.setAttribute("href", sharePublic ? "#i-link" : "#i-world");
-  els.sharePublicBtn.classList.toggle("border-[var(--color-accent)]", sharePublic);
-  els.sharePublicBtn.classList.toggle("text-[var(--color-accent)]", sharePublic);
-  els.sharePublicBtn.classList.toggle("text-[var(--color-ink-dim)]", !sharePublic);
+  refreshComposerToggle(els.sharePublicBtn, sharePublic);
   els.sharePublicBtn.setAttribute("aria-pressed", String(sharePublic));
   refreshToggleCheck(els.sharePublicCheck, sharePublic);
   els.sharePublicBtn.disabled = running;
@@ -973,6 +984,8 @@ function isTyping(t: EventTarget | null): boolean {
 }
 
 document.addEventListener("keydown", (e) => {
+  // The site header's sign-in sheet / account menu own the keyboard while open.
+  if (siteOverlayOpen()) return;
   // Escape: close whatever is open, else blur the focused field.
   if (e.key === "Escape") {
     if (!els.historyDrawer.classList.contains("hidden")) return closeHistory();
@@ -984,6 +997,7 @@ document.addEventListener("keydown", (e) => {
   // ⌘/Ctrl+Enter runs from anywhere (including the prompt field).
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
     e.preventDefault();
+    pressKeycap("⌘↵");
     els.runBtn.click();
     return;
   }
@@ -1005,6 +1019,7 @@ document.addEventListener("keydown", (e) => {
   const fn = map[e.key.toLowerCase()];
   if (fn) {
     e.preventDefault();
+    pressKeycap(e.key);
     fn();
   }
 });
@@ -1033,73 +1048,44 @@ document.addEventListener("keydown", (event) => {
 /* ===================================================================== */
 /*  CARD RENDERING                                                        */
 /* ===================================================================== */
+function liveStats(entry: Entry) {
+  const out = estOutputTokens(entry.reasoning, entry.raw);
+  const now = performance.now();
+  const cost = costFor(entry, entry.promptTokens, out);
+  return {
+    durationMs: now - entry.startedAt,
+    ttftMs: entry.firstTokenAt != null ? entry.firstTokenAt - entry.startedAt : 0,
+    genMs: entry.firstTokenAt != null ? now - entry.firstTokenAt : 0,
+    promptTokens: entry.promptTokens,
+    completionTokens: out,
+    cost: cost ?? 0,
+    costKnown: cost !== null,
+    usageEstimated: true,
+  };
+}
+
 function statsRow(entry: Entry, best: Record<string, boolean> = {}) {
-  if (entry.state !== "done" && entry.state !== "streaming") return "";
-  if (entry.state === "streaming") {
-    // No API token counts yet — estimate from streamed thinking + answer text.
-    const out = estOutputTokens(entry.reasoning, entry.raw);
-    const now = performance.now();
-    const total = now - entry.startedAt;
-    const gen = entry.firstTokenAt != null ? now - entry.firstTokenAt : 0;
-    const cost = costFor(entry, entry.promptTokens, out);
-    return statsRowHTML(
-      {
-        durationMs: total,
-        ttftMs: entry.firstTokenAt != null ? entry.firstTokenAt - entry.startedAt : 0,
-        genMs: gen,
-        promptTokens: entry.promptTokens,
-        completionTokens: out,
-        cost: cost ?? 0,
-        costKnown: cost !== null,
-        usageEstimated: true,
-      },
-      { live: true },
-    );
-  }
-  return statsRowHTML(
-    {
-      durationMs: entry.durationMs,
-      ttftMs: entry.ttftMs,
-      genMs: entry.genMs,
-      promptTokens: entry.promptTokens,
-      completionTokens: entry.completionTokens,
-      cost: entry.cost,
-      costKnown: entry.costKnown,
-      usageEstimated: entry.usageEstimated,
-    },
-    { best },
-  );
+  if (entry.state === "streaming") return statsRowHTML(liveStats(entry), { live: true });
+  return entry.state === "done" ? statsRowHTML(entry, { best }) : "";
 }
 
 function refreshLiveStats(entry: Entry) {
-  const stats = entry.el.querySelector<HTMLElement>("[data-stats]");
-  if (!stats) return;
-
-  const template = document.createElement("template");
-  template.innerHTML = statsRow(entry);
-  const currentPills = [...stats.querySelectorAll<HTMLElement>("[data-metric-tooltip]")];
-  const nextPills = [...template.content.querySelectorAll<HTMLElement>("[data-metric-tooltip]")];
-
-  if (!currentPills.length || currentPills.length !== nextPills.length) {
-    stats.replaceChildren(template.content);
-    return;
-  }
-
-  currentPills.forEach((pill, index) => {
-    const next = nextPills[index];
-    const nextValue = next.querySelector<HTMLElement>("[data-metric-value]");
-    const value = pill.querySelector<HTMLElement>("[data-metric-value]");
-    if (nextValue && value) value.textContent = nextValue.textContent;
-    pill.dataset.metricTooltip = next.dataset.metricTooltip;
-    pill.setAttribute("aria-label", next.getAttribute("aria-label") || "");
+  const pills = statPills(liveStats(entry), { live: true });
+  entry.el.querySelectorAll<HTMLElement>("[data-stats] [data-metric-value]").forEach((value, index) => {
+    const [, text, label] = pills[index];
+    const pill = value.parentElement!;
+    if (value.textContent === text && pill.dataset.metricTooltip === label) return;
+    value.textContent = text;
+    if (pill.dataset.metricTooltip !== label) pill.dataset.metricTooltip = label;
+    pill.setAttribute("aria-label", `${label}: ${text}`);
   });
 }
 
 function dotColor(state: Entry["state"]) {
   if (state === "loading" || state === "streaming")
-    return "bg-[var(--color-accent)] animate-pulse";
+    return "bg-[var(--color-ink)] animate-pulse";
   if (state === "error") return "bg-red-500";
-  return "bg-emerald-400";
+  return "bg-[var(--up)]";
 }
 
 function contentHTML(entry: Entry): string {
@@ -1107,8 +1093,8 @@ function contentHTML(entry: Entry): string {
     return `
       <div class="grid h-full place-items-center text-[var(--color-ink-faint)]">
         <div class="flex flex-col items-center gap-3">
-          <span class="block size-7 rounded-full border-2 border-[var(--color-line-hi)] border-t-[var(--color-accent)] spin"></span>
-          <span class="font-mono text-[11px] tabular-nums" data-elapsed>0.0s</span>
+          <span class="block size-7 rounded-full border-2 border-[var(--color-line-hi)] border-t-[var(--color-ink)] spin"></span>
+          <span class="font-pixel text-[13px]" data-elapsed>0.0s</span>
         </div>
       </div>`;
   }
@@ -1126,7 +1112,7 @@ function contentHTML(entry: Entry): string {
     // regardless of the selected view (code/preview need the finished doc).
     return `<div data-scroll class="result-scroll h-full overflow-auto p-3.5 text-[12px] leading-relaxed text-[var(--color-ink-dim)]">${thoughtsHTML(entry.reasoning, true)}<div class="whitespace-pre-wrap break-words"><span data-stream>${esc(entry.raw)}</span><span class="caret"></span></div></div>`;
   }
-  const view = viewOf(entry);
+  const view = viewMode;
   const resultContent = doneContentHTML({ ...entry, id: displayName(entry.key) }, view);
   const content = entry.warning
     ? `<div class="flex h-full min-h-0 flex-col">
@@ -1147,17 +1133,17 @@ function contentHTML(entry: Entry): string {
     <div class="relative h-full">
       ${content}
       <div data-waiting-overlay role="status" aria-live="polite" class="absolute inset-0 z-20 grid place-items-center bg-[color-mix(in_srgb,var(--color-surface)_48%,transparent)] p-6 text-center backdrop-blur-[2px]">
-        <button data-action="dismiss-waiting" data-model="${esc(entry.key)}" aria-label="Close waiting screen and view output" class="absolute right-3 top-3 grid size-8 place-items-center rounded-lg border border-[var(--color-line)] text-[var(--color-ink-faint)] transition-colors hover:border-[var(--color-line-hi)] hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]" title="view output">
+        <button data-action="dismiss-waiting" data-model="${esc(entry.key)}" aria-label="Close waiting screen and view output" class="absolute right-3 top-3 grid size-8 place-items-center rounded-lg border border-[var(--color-line-hi)] bg-[var(--color-panel)] text-[var(--color-ink-faint)] transition-colors hover:border-[var(--line-3)] hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]" title="View output">
           ${svg("i-x", "size-4")}
         </button>
         <div class="flex max-w-sm flex-col items-center">
-          <span class="mb-5 grid size-12 place-items-center rounded-full border border-[var(--color-accent)]/30 bg-[var(--color-accent)]/10 text-[var(--color-accent)]">
+          <span class="mb-5 grid size-12 place-items-center rounded-full border border-[var(--color-line-hi)] bg-[var(--color-panel-hi)] text-[var(--color-ink)]">
             ${svg("i-check", "size-6")}
           </span>
-          <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--color-accent)]">Model finished</p>
-          <p class="mt-2 text-xl font-semibold text-[var(--color-ink)] [text-shadow:0_1px_12px_rgba(0,0,0,.55)]">Completed in ${fmtDur(entry.durationMs)}</p>
-          <p data-waiting-message class="mt-3 text-[12px] leading-relaxed text-[var(--color-ink-dim)] [text-shadow:0_1px_10px_rgba(0,0,0,.45)]">Waiting for ${pendingPeers} other model${pendingPeers === 1 ? "" : "s"} to finish…</p>
-          <p class="mt-1 text-[10px] text-[var(--color-ink-faint)]">Close this screen to view the output.</p>
+          <p class="text-[13px] font-medium text-[var(--color-ink-dim)]">Model finished</p>
+          <p class="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-[var(--color-ink)] [text-shadow:0_1px_12px_rgba(0,0,0,.55)]">Completed in <span class="tabular-nums">${fmtDur(entry.durationMs)}</span></p>
+          <p data-waiting-message class="mt-3 text-[13px] leading-relaxed text-[var(--color-ink-dim)] [text-shadow:0_1px_10px_rgba(0,0,0,.45)]">Waiting for ${pendingPeers} other model${pendingPeers === 1 ? "" : "s"} to finish…</p>
+          <p class="mt-1 text-[12px] text-[var(--color-ink-faint)]">Close this screen to view the output.</p>
         </div>
       </div>
     </div>`;
@@ -1165,7 +1151,9 @@ function contentHTML(entry: Entry): string {
 
 function renderContent(entry: Entry) {
   const slot = entry.el.querySelector("[data-content]") as HTMLElement;
-  if (slot) slot.innerHTML = contentHTML(entry);
+  if (!slot) return;
+  slot.innerHTML = contentHTML(entry);
+  if (entry.state === "done" && viewMode === "code") highlightVisibleCode(slot);
 }
 
 function syncWaitingOverlays() {
@@ -1175,7 +1163,7 @@ function syncWaitingOverlays() {
       (peer) =>
         peer !== entry && (peer.state === "loading" || peer.state === "streaming"),
     ).length;
-    if (overlay && (pendingPeers === 0 || viewOf(entry) !== "output")) {
+    if (overlay && (pendingPeers === 0 || viewMode !== "output")) {
       overlay.remove();
       return;
     }
@@ -1185,26 +1173,30 @@ function syncWaitingOverlays() {
   });
 }
 
-function renderCard(entry: Entry, best: Record<string, boolean> = {}) {
+function cardHeader(entry: Entry) {
   const hasCode = entry.state === "done" && !!entry.code;
   const concealed = isConcealed();
   const name = displayName(entry.key);
-  entry.el.innerHTML = `
+  return `
     <div class="flex min-h-12 items-center gap-2 border-b border-[var(--color-line)] px-3.5 py-2.5">
       <span class="size-2 shrink-0 rounded-full ${dotColor(entry.state)}" aria-hidden="true"></span>
       <span class="sr-only">${entry.state}</span>
       ${concealed ? "" : modelBadge(entry.provider, entry.id)}
-      <span class="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--color-ink)]"${concealed ? "" : ` title="${esc(entry.key)}"`}>${esc(name)}</span>
-      ${entry.cached ? `<span class="rounded-md border border-[var(--color-line)] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[var(--color-ink-faint)]">cached</span>` : ""}
+      <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--color-ink)]"${concealed ? "" : ` title="${esc(entry.key)}"`}>${esc(name)}</span>
+      ${entry.cached ? `<span class="rounded-full border border-[var(--color-line-hi)] px-2 py-0.5 text-[11px] text-[var(--color-ink-faint)]">Cached</span>` : ""}
       ${
         hasCode
-          ? `<button data-action="open" data-model="${esc(entry.key)}" aria-label="Open preview in a new tab" class="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-line)] hover:text-[var(--color-ink)]" title="open preview in new tab">${svg("i-expand", "size-4")}</button>`
+          ? `<button data-action="open" data-model="${esc(entry.key)}" aria-label="Open preview in a new tab" class="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]" title="Open preview in a new tab">${svg("i-expand", "size-4")}</button>`
           : ""
       }
-      <button data-action="rerun" data-model="${esc(entry.key)}" aria-label="Re-run ${esc(name)}" ${entry.state === "loading" || entry.state === "streaming" ? "disabled" : ""} class="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-line)] hover:text-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-40" title="re-run this model">${svg("i-refresh", "size-4")}</button>
-    </div>
+      <button data-action="rerun" data-model="${esc(entry.key)}" aria-label="Re-run ${esc(name)}" ${entry.state === "loading" || entry.state === "streaming" ? "disabled" : ""} class="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-40" title="Re-run this model">${svg("i-refresh", "size-4")}</button>
+    </div>`;
+}
+
+function renderCard(entry: Entry, best: Record<string, boolean> = {}) {
+  entry.el.innerHTML = `${cardHeader(entry)}
     <div data-stats class="bg-[var(--color-panel)]">${statsRow(entry, best)}</div>
-    <div data-content class="h-[clamp(20rem,50vh,38rem)] bg-[var(--color-surface)]"></div>`;
+    <div data-content class="h-[clamp(20rem,50vh,38rem)] grow bg-[var(--color-surface)]"></div>`;
   renderContent(entry);
 }
 
@@ -1225,7 +1217,6 @@ function newCard(key: string): Entry {
     raw: "",
     reasoning: "",
     code: "",
-    codeHtml: "",
     error: "",
     warning: "",
     promptTokens: 0,
@@ -1286,30 +1277,58 @@ function recordMetricSample(entry: Entry, final = false) {
 
 // Live update loop: ticks the loading clock, pumps streamed text into the
 // output panel, and refreshes the stat pills (tokens rising, cost estimate).
+function appendStreamText(element: Element | null, text: string) {
+  if (!element) return false;
+  const node = element.firstChild;
+  if (node instanceof Text) {
+    if (node.length === text.length) return false;
+    node.appendData(text.slice(node.length));
+  } else {
+    element.textContent = text;
+  }
+  return true;
+}
+
 function flush(entry: Entry) {
   const elapsed = entry.el.querySelector("[data-elapsed]");
   if (elapsed)
     elapsed.textContent = `${((performance.now() - entry.startedAt) / 1000).toFixed(1)}s`;
   if (entry.state !== "streaming") return;
-  if (entry.reasoning) {
-    const rdiv = entry.el.querySelector("[data-reasoning]");
-    if (rdiv) rdiv.textContent = entry.reasoning;
-    entry.el.querySelector("[data-thoughts]")?.classList.remove("hidden");
-  }
-  const span = entry.el.querySelector("[data-stream]");
-  if (span) span.textContent = entry.raw;
-  const scroll = entry.el.querySelector("[data-scroll]") as HTMLElement | null;
-  if (scroll) scroll.scrollTop = scroll.scrollHeight;
+  const reasoningChanged = entry.reasoning && appendStreamText(entry.el.querySelector("[data-reasoning]"), entry.reasoning);
+  if (reasoningChanged) entry.el.querySelector("[data-thoughts]")?.classList.remove("hidden");
+  const changed = entry.raw && appendStreamText(entry.el.querySelector("[data-stream]"), entry.raw);
   refreshLiveStats(entry);
-  if (recordMetricSample(entry)) refreshTimeline();
+  return changed || reasoningChanged;
+}
+
+// One clock for all contenders. Batch DOM writes before reading scroll heights
+// and redraw the shared chart once per sample, regardless of model count.
+const ticking = new Set<Entry>();
+let clock: number | undefined;
+function tick() {
+  let sampled = false;
+  const scrolls: HTMLElement[] = [];
+  for (const entry of ticking) {
+    if (flush(entry)) {
+      const scroll = entry.el.querySelector<HTMLElement>("[data-scroll]");
+      if (scroll) scrolls.push(scroll);
+    }
+    if (entry.state === "streaming" && recordMetricSample(entry)) sampled = true;
+  }
+  if (sampled) refreshTimeline();
+  for (const scroll of scrolls) scroll.scrollTop = scroll.scrollHeight;
 }
 function startTimer(entry: Entry) {
   entry.startedAt = performance.now();
-  entry.timer = window.setInterval(() => flush(entry), 80);
+  ticking.add(entry);
+  clock ??= window.setInterval(tick, 80);
 }
 function stopTimer(entry: Entry) {
-  if (entry.timer) clearInterval(entry.timer);
-  entry.timer = undefined;
+  ticking.delete(entry);
+  if (ticking.size === 0) {
+    clearInterval(clock);
+    clock = undefined;
+  }
 }
 
 async function callModel(entry: Entry) {
@@ -1324,7 +1343,7 @@ async function callModel(entry: Entry) {
   entry.state = "loading";
   entry.raw = "";
   entry.reasoning = "";
-  entry.code = entry.codeHtml = entry.error = entry.warning = "";
+  entry.code = entry.error = entry.warning = "";
   entry.firstTokenAt = undefined;
   entry.lastTokenAt = undefined;
   entry.promptTokens = 0;
@@ -1338,7 +1357,6 @@ async function callModel(entry: Entry) {
   entry.costKnown = false;
   entry.metrics = [];
   entry.cached = false;
-  entry.view = undefined;
   entry.waitingDismissed = false;
   renderCard(entry);
 
@@ -1358,8 +1376,16 @@ async function callModel(entry: Entry) {
   const controller = new AbortController();
   controllers.set(entry.key, controller);
   try {
-    const res = await fetch(chatUrlFor(entry.provider), {
-      ...(entry.provider === "local" ? localFetchInit(key) : {}),
+    let base = "";
+    if (entry.provider === "local") {
+      const configured = localBaseUrl(key);
+      base = configured === new URL(configured).origin
+        ? (await localDiscovery?.catch(() => null))?.base ?? `${configured}/v1`
+        : configured;
+    }
+    const chatUrl = base ? `${base}/chat/completions` : prov.chatUrl;
+    const res = await fetch(chatUrl, {
+      ...(base ? localFetchInit(base) : {}),
       method: "POST",
       headers: prov.headers(key),
       body: JSON.stringify(prov.body(entry.id, usedSystem, usedPrompt)),
@@ -1455,10 +1481,6 @@ async function callModel(entry: Entry) {
     if (streamError && !entry.raw) throw new Error(streamError);
 
     entry.code = extractCode(entry.raw);
-    if (entry.code) {
-      const { highlightCode } = await import("./code-render");
-      entry.codeHtml = highlightCode(entry.code);
-    }
     entry.usageEstimated =
       typeof usage.completion_tokens !== "number" || typeof usage.prompt_tokens !== "number";
     // The API's completion_tokens already includes reasoning; our fallback
@@ -1502,7 +1524,7 @@ async function callModel(entry: Entry) {
     entry.cost = calculatedCost ?? 0;
     const message = err instanceof Error ? err.message : "Request failed.";
     entry.error =
-      message === "Failed to fetch"
+      err instanceof TypeError && /fetch|network|load failed/i.test(message)
         ? blockedMessage(entry.provider)
         : message === "This operation was aborted"
           ? "Request cancelled."
@@ -1580,7 +1602,7 @@ function computeBests() {
     tput: done.reduce((a, b) => (rate(b) > rate(a) ? b : a)),
   };
   for (const e of done) {
-    renderCard(e, {
+    e.el.querySelector<HTMLElement>("[data-stats]")!.innerHTML = statsRow(e, {
       fast: e === best.fast,
       ttft: e === best.ttft,
       gen: e === best.gen,
@@ -1613,10 +1635,6 @@ async function runBattle(force = false) {
   els.promptError.classList.add("hidden");
   els.prompt.removeAttribute("aria-invalid");
 
-  // Prewarm the formatter/highlighter chunk while models stream, so it's
-  // already resolved when the first result finishes.
-  import("./code-render");
-
   els.empty.classList.add("hidden");
   els.resultsToolbarWrap.classList.remove("hidden");
   currentBattleId = null;
@@ -1647,6 +1665,7 @@ async function runBattle(force = false) {
     if (canReuse) {
       els.results.appendChild(cur!.el); // reorder to selection order
       cur!.cached = true;
+      cur!.el.firstElementChild!.outerHTML = cardHeader(cur!);
       reused++;
       continue;
     }
@@ -1709,7 +1728,7 @@ els.results.addEventListener("click", async (e) => {
     const span = btn.querySelector("span");
     if (span) {
       const prev = span.textContent;
-      span.textContent = "copied";
+      span.textContent = "Copied";
       setTimeout(() => (span.textContent = prev), 1200);
     }
   } else if (action === "reload-preview") {
@@ -1968,7 +1987,7 @@ function renderHistory() {
       <div class="grid h-full place-items-center px-6 text-center">
         <div class="flex flex-col items-center gap-3 text-[var(--color-ink-faint)]">
           <svg class="size-7"><use href="#i-history"></use></svg>
-          <p class="text-[12px] leading-relaxed">No battles yet.<br/>Run one and it'll be saved here.</p>
+          <p class="text-[13px] leading-relaxed">No battles yet.<br/>Run one and it'll be saved here.</p>
         </div>
       </div>`;
     return;
@@ -1992,33 +2011,33 @@ function renderHistory() {
       const chips = b.results
         .map(
           (r) => `
-        <span class="inline-flex items-center gap-1 rounded border border-[var(--color-line)] px-1.5 py-0.5 text-[10px] ${r.state === "error" ? "text-red-400/80" : "text-[var(--color-ink-dim)]"}">
-          ${!concealed && r.provider ? modelBadge(r.provider, r.id) : `<span class="size-1 rounded-full ${r.state === "error" ? "bg-red-500" : "bg-emerald-400"}"></span>`}${lbl(r)}
+        <span class="inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] px-1.5 py-0.5 text-[11px] ${r.state === "error" ? "text-red-400/80" : "text-[var(--color-ink-dim)]"}">
+          ${!concealed && r.provider ? modelBadge(r.provider, r.id) : `<span class="size-1.5 rounded-full ${r.state === "error" ? "bg-red-500" : "bg-[var(--up)]"}"></span>`}${lbl(r)}
         </span>`,
         )
         .join("");
       return `
-      <div class="group relative mb-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] transition-colors hover:border-[var(--color-line-hi)]">
+      <div class="group relative mb-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] transition-colors hover:border-[var(--line-3)]">
        <a href="/battle?id=${encodeURIComponent(id)}" class="block p-3 pr-11">
         <div class="flex items-center justify-between gap-2 pr-8">
-          <span class="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[var(--color-ink-faint)]">
-            <svg class="size-3"><use href="#i-clock"></use></svg>${fmtWhen(b.ts)}
-            ${concealed ? `<span class="rounded border border-[var(--color-accent)]/30 px-1 py-0.5 text-[8px] text-[var(--color-accent)]">blind</span>` : ""}
+          <span class="flex items-center gap-1.5 text-[12px] text-[var(--color-ink-faint)]">
+            <svg class="size-3.5"><use href="#i-clock"></use></svg>${fmtWhen(b.ts)}
+            ${concealed ? `<span class="rounded-full border border-[var(--color-line-hi)] px-1.5 text-[11px] text-[var(--color-ink-dim)]">Blind</span>` : ""}
           </span>
-          <span class="flex items-center gap-1 text-[10px] text-[var(--color-ink-dim)]"><svg class="size-3.5"><use href="#i-restore"></use></svg>open</span>
+          <span class="flex items-center gap-1 text-[12px] text-[var(--color-ink-dim)] transition-colors group-hover:text-[var(--color-ink)]"><svg class="size-3.5"><use href="#i-restore"></use></svg>Open</span>
         </div>
-        <p class="mt-2 line-clamp-2 text-[12px] text-[var(--color-ink)]">${b.prompt ? esc(b.prompt) : '<span class="text-[var(--color-ink-faint)]">(empty prompt)</span>'}</p>
+        <p class="mt-2 line-clamp-2 text-[13px] leading-snug text-[var(--color-ink)]">${b.prompt ? esc(b.prompt) : '<span class="text-[var(--color-ink-faint)]">(empty prompt)</span>'}</p>
         <div class="mt-2 flex flex-wrap gap-1">${chips}</div>
         ${
           ok.length
-            ? `<div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[var(--color-ink-faint)]">
+            ? `<div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums text-[var(--color-ink-faint)]">
                 <span class="inline-flex items-center gap-1"><svg class="size-3"><use href="#i-clock"></use></svg>${fmtDur(fastest!.durationMs)} · ${lbl(fastest!)}</span>
                 ${cheapest ? `<span class="inline-flex items-center gap-1"><svg class="size-3"><use href="#i-coin"></use></svg>${fmtCost(cheapest.cost)} · ${lbl(cheapest)}</span>` : ""}
               </div>`
             : ""
         }
        </a>
-       <button data-del="${esc(id)}" aria-label="Delete battle" class="absolute right-3 top-3 grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-line)] hover:text-red-400" title="delete">
+       <button data-del="${esc(id)}" aria-label="Delete battle" class="absolute right-3 top-3 grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-red-400" title="Delete">
          <svg class="size-3.5"><use href="#i-trash"></use></svg>
        </button>
       </div>`;
@@ -2070,9 +2089,10 @@ refreshViewTabs();
 refreshScrollBtn();
 refreshBlindUI();
 refreshSharePublicUI();
-syncRunBtn();
+renderChips();
 updateHistoryCount();
 installMetricTooltips();
 installTimelineTracking();
 installPreviewFade();
+installStickyHeaderOffset();
 loadModels();

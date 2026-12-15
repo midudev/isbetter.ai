@@ -1,4 +1,9 @@
 ---
+/**
+ * Page-level head row for the playground and the battle review: the page
+ * title (default slot) on the left, the page's own tools on the right. The
+ * site header (Layout) stays the only site-wide header.
+ */
 interface Props {
 	variant?: "arena" | "review";
 }
@@ -7,54 +12,47 @@ const { variant = "arena" } = Astro.props;
 const review = variant === "review";
 ---
 
-<header class:list={["flex min-h-14 items-center gap-3 py-2.5", review ? "justify-between" : "justify-end"]}>
-	{review && (
-		<a href="/" class="group flex min-w-0 items-center gap-3" aria-label="isBetter.ai home">
-			<span class="grid size-9 shrink-0 place-items-center rounded-[0.65rem] border border-[var(--color-accent)]/20 bg-[var(--color-accent)]/[0.06] transition-colors group-hover:border-[var(--color-accent)]/40">
-				<img src="/favicon.svg" alt="" class="size-5" />
-			</span>
-			<p class="truncate font-pixel text-[12px] tracking-[0.06em] text-[var(--color-ink)] sm:text-[13px]">
-				<span class="text-[var(--color-accent)]">isBetter.ai</span>
-				<span class="text-[var(--color-ink-faint)]"> - </span>
-				<span>Battle review</span>
-			</p>
-		</a>
-	)}
+<div class="flex flex-col gap-5 pb-7 pt-10 sm:flex-row sm:items-end sm:justify-between sm:gap-8 lg:pt-14">
+	<div class="min-w-0">
+		<slot />
+	</div>
 
 	{review ? (
 		<a
-			href="/"
-			class="control-surface flex min-h-9 items-center gap-2 px-3 text-[11px]"
-			title="Back to the arena · shortcut: Esc"
+			href="/playground"
+			class="btn btn-sm shrink-0 self-start sm:self-auto"
+			title="Back to the playground · shortcut: Esc"
 		>
 			<svg class="size-4"><use href="#i-arrow-left"></use></svg>
-			<span>Back to arena</span>
-				<kbd class="key-hint">Esc</kbd>
+			<span>Back to playground</span>
+			<kbd class="key-hint">Esc</kbd>
 		</a>
 	) : (
-		<nav class="flex items-center gap-1.5 sm:gap-2" aria-label="Workspace">
+		<nav class="flex shrink-0 items-center gap-2" aria-label="Playground tools">
 			<button
 				id="history-btn"
+				type="button"
 				aria-label="Open battle history"
-				class="control-surface relative flex min-h-9 items-center gap-2 px-2.5 text-[11px] sm:px-3"
+				class="btn btn-sm"
 				title="Battle history · shortcut: H"
 			>
 				<svg class="size-4"><use href="#i-history"></use></svg>
-				<span class="hidden sm:inline">History</span>
-				<span id="history-count" class="hidden min-w-[1.2rem] rounded-md bg-[var(--color-panel-hi)] px-1.5 py-0.5 text-center text-[10px]">0</span>
+				<span>History</span>
+				<span id="history-count" class="hidden min-w-[1.25rem] rounded-md bg-[var(--bg-3)] px-1.5 py-0.5 text-center text-[11px] tabular-nums text-[var(--color-ink-dim)]">0</span>
 				<kbd class="key-hint">H</kbd>
 			</button>
 			<button
 				id="key-btn"
+				type="button"
 				aria-label="Configure API keys"
-				class="control-surface relative flex min-h-9 items-center gap-2 px-2.5 text-[11px] sm:px-3"
+				class="btn btn-sm"
 				title="Configure provider API keys · shortcut: K"
 			>
 				<svg class="size-4"><use href="#i-key"></use></svg>
-				<span id="key-label" class="hidden xs:inline sm:inline">API keys</span>
-				<span id="key-dot" class="size-1.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true"></span>
+				<span id="key-label">API keys</span>
+				<span id="key-dot" class="size-1.5 rounded-full bg-[var(--color-ink)]" aria-hidden="true"></span>
 				<kbd class="key-hint">K</kbd>
 			</button>
 		</nav>
 	)}
-</header>
+</div>

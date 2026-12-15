@@ -1,0 +1,150 @@
+---
+import type { PromptListItem } from "../../server/catalog";
+import { modelBrandFor } from "../../scripts/model-icons";
+import { formatInt } from "../../scripts/site/format";
+import { categoryTagHTML } from "../../scripts/site/category";
+
+interface Props {
+	prompt: PromptListItem;
+	/** Bigger card that leads a showcase grid. */
+	featured?: boolean;
+}
+
+const { prompt, featured = false } = Astro.props;
+const thumbs = prompt.models.slice(0, 4);
+const layout = thumbs.length >= 4 ? "n-4" : thumbs.length === 3 ? "n-3" : "n-2";
+---
+
+<a class:list={["battle-card", featured && "is-featured"]} href={`/battles/${prompt.slug}`} data-battle-card>
+	{prompt.kind === "visual" ? (
+		<div class:list={["mosaic", layout]}>
+			{thumbs.map((model) => (
+				<div class="thumb" data-thumb data-output={`/api/runs/${model.runId}/output?view=code`} data-label={`${model.label} output`} />
+			))}
+		</div>
+	) : (
+		<div class="quote">
+			<p class="quote-text">{prompt.prompt}</p>
+		</div>
+	)}
+	<div class="battle-meta">
+		<span class="h3">{prompt.title}</span>
+		<span class="battle-sub">
+			<span class="logo-stack" aria-label={prompt.models.map((model) => model.label).join(", ")}>
+				{prompt.models.slice(0, 6).map((model) => {
+					const brand = modelBrandFor(model.modelId);
+					return (
+						<span class="logo-chip">
+							{brand && <img loading="lazy" class:list={["model-logo", brand.monochrome && "is-mono"]} src={brand.logo} alt="" />}
+						</span>
+					);
+				})}
+			</span>
+			<span class="faint">{prompt.models.length} models</span>
+			{prompt.stats.votes > 0 && <span class="faint"><span class="pixel">{formatInt(prompt.stats.votes)}</span> votes</span>}
+			<span class="tag" set:html={categoryTagHTML(prompt.category)} />
+		</span>
+	</div>
+</a>
+
+<style>
+	.battle-card {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-l);
+		background: var(--bg-1);
+		transition: border-color 150ms ease;
+	}
+
+	.battle-card:hover {
+		border-color: var(--line-3);
+	}
+
+	.mosaic {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 1px;
+		aspect-ratio: 16 / 10;
+		border-bottom: 1px solid var(--line);
+		background: var(--line);
+	}
+
+	.is-featured .mosaic {
+		flex: 1;
+		aspect-ratio: auto;
+		min-height: 320px;
+	}
+
+	.is-featured .h3 {
+		font-size: 20px;
+	}
+
+	.mosaic.n-4 {
+		grid-template-rows: 1fr 1fr;
+	}
+
+	.mosaic.n-3 {
+		grid-template-columns: 1fr 1fr 1fr;
+	}
+
+	.quote {
+		display: grid;
+		aspect-ratio: 16 / 10;
+		padding: 24px;
+		border-bottom: 1px solid var(--line);
+		background:
+			radial-gradient(var(--line-2) 1px, transparent 1px) 0 0 / 14px 14px,
+			var(--bg-1);
+	}
+
+	.quote-text {
+		align-self: center;
+		margin: 0;
+		font-size: clamp(18px, 2vw, 22px);
+		font-weight: 600;
+		line-height: 1.25;
+		letter-spacing: -0.025em;
+		text-wrap: balance;
+	}
+
+	.battle-meta {
+		display: grid;
+		gap: 10px;
+		padding: 16px;
+	}
+
+	.battle-sub {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 13px;
+	}
+
+	.battle-sub .tag {
+		margin-left: auto;
+	}
+
+	.logo-stack {
+		display: inline-flex;
+		margin-right: 6px;
+	}
+
+	.logo-chip {
+		display: grid;
+		width: 24px;
+		height: 24px;
+		margin-right: -6px;
+		place-items: center;
+		border-radius: 50%;
+		background: var(--bg-3);
+		box-shadow: 0 0 0 2px var(--bg-1);
+	}
+
+	.logo-chip .model-logo {
+		width: 14px;
+		height: 14px;
+	}
+</style>

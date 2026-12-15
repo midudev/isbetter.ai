@@ -7,28 +7,30 @@ const { variant = "arena" } = Astro.props;
 const arena = variant === "arena";
 ---
 
-<div class="result-toolbar flex w-fit max-w-full flex-wrap items-center justify-between gap-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-panel)]/90 p-1 shadow-xl backdrop-blur" aria-label="Result controls">
-	<div class="flex min-w-0 flex-1 items-center gap-1">
+<div class="result-toolbar flex w-fit max-w-full flex-wrap items-center justify-between gap-1 rounded-xl border border-[var(--color-line)] bg-[var(--color-panel)]/90 p-1 shadow-[0_16px_48px_-24px_rgba(0,0,0,0.9)] backdrop-blur" aria-label="Result controls">
+	<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
 		<div
 			id="view-controls"
-			class="inline-flex shrink-0"
+			class="inline-flex shrink-0 gap-0.5"
 			role="tablist"
 			aria-label="View mode"
 		>
-			<button role="tab" aria-controls="results" data-mode="output" class="view-tab flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] text-[var(--color-ink-dim)] transition-colors sm:px-3" title="Output · shortcut: O">
+			<button role="tab" aria-controls="results" data-mode="output" class="view-tab flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-[var(--color-ink-dim)] transition-colors sm:px-3" title="Output · shortcut: O">
 				<svg class="size-4"><use href="#i-text"></use></svg><span class="hidden sm:inline">Output</span><kbd class="key-hint">O</kbd>
 			</button>
-			<button role="tab" aria-controls="results" data-mode="code" class="view-tab flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] text-[var(--color-ink-dim)] transition-colors sm:px-3" title="Code · shortcut: C">
+			<button role="tab" aria-controls="results" data-mode="code" class="view-tab flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-[var(--color-ink-dim)] transition-colors sm:px-3" title="Code · shortcut: C">
 				<svg class="size-4"><use href="#i-code"></use></svg><span class="hidden sm:inline">Code</span><kbd class="key-hint">C</kbd>
 			</button>
-			<button role="tab" aria-controls="results" data-mode="preview" class="view-tab flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] text-[var(--color-ink-dim)] transition-colors sm:px-3" title="Preview · shortcut: P">
+			<button role="tab" aria-controls="results" data-mode="preview" class="view-tab flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-[var(--color-ink-dim)] transition-colors sm:px-3" title="Preview · shortcut: P">
 				<svg class="size-4"><use href="#i-browser"></use></svg><span class="hidden sm:inline">Preview</span><kbd class="key-hint">P</kbd>
 			</button>
 		</div>
 
+		<span class="mx-0.5 h-5 w-px shrink-0 bg-[var(--color-line)]" aria-hidden="true"></span>
+
 		<button
 			id="scroll-link-btn"
-			class="flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] text-[var(--color-ink-dim)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]"
+			class="flex min-h-8 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-[12px] font-medium text-[var(--color-ink-dim)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]"
 			title="Scroll every result together · shortcut: L"
 			aria-pressed="false"
 		>
@@ -43,7 +45,7 @@ const arena = variant === "arena";
 		<button
 			id="results-blind-btn"
 			type="button"
-			class="hidden min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] text-[var(--color-ink-dim)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]"
+			class="hidden min-h-8 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-[12px] font-medium text-[var(--color-ink-dim)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]"
 			title="Hide model names and shuffle cards so you can judge without knowing who wrote what"
 			aria-pressed="false"
 		>
@@ -56,7 +58,7 @@ const arena = variant === "arena";
 
 		<button
 			id="reveal-models-btn"
-			class="hidden min-h-9 items-center gap-1.5 rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 px-3 text-[12px] text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)]/15"
+			class="hidden min-h-8 items-center gap-1.5 rounded-lg border border-[var(--color-line-hi)] bg-[var(--color-panel-hi)] px-3 text-[12px] font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--line-3)] hover:bg-[var(--bg-3)]"
 			title="Hide model identities"
 			aria-pressed="false"
 		>
@@ -67,7 +69,7 @@ const arena = variant === "arena";
 
 	{arena && (
 		<div class="ml-auto flex items-center gap-1">
-			<span id="battle-status" class="hidden text-[11px] tabular-nums text-[var(--color-ink-dim)]" role="status" aria-live="polite"></span>
+			<span id="battle-status" class="hidden px-1 text-[12px] tabular-nums text-[var(--color-ink-dim)]" role="status" aria-live="polite"></span>
 			<button
 				id="rerun-all-btn"
 				aria-label="Re-run every model"

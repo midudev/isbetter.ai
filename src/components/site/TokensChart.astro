@@ -1,0 +1,300 @@
+---
+import type { MetricSample } from "../../scripts/metrics";
+
+export interface TokensSeries {
+	label: string;
+	slot: number;
+	durationMs: number;
+	samples: MetricSample[];
+}
+
+interface Props {
+	series: TokensSeries[];
+}
+
+// Cumulative output tokens over time, one line per run.
+const series = Astro.props.series
+	.map((line) => ({
+		...line,
+		points: [[0, 0] as [number, number], ...line.samples.map((sample) => [sample.tMs, sample.completionTokens] as [number, number])],
+	}))
+	.filter((line) => line.points.length > 2);
+
+const tRaw = Math.max(1, ...series.map((line) => Math.max(line.durationMs, line.points.at(-1)![0])));
+const tStep = tRaw > 120_000 ? 60_000 : tRaw > 40_000 ? 20_000 : tRaw > 10_000 ? 5_000 : 2_000;
+const T_MAX = Math.ceil(tRaw / tStep) * tStep;
+const yRaw = Math.max(1, ...series.map((line) => line.points.at(-1)![1]));
+const yStep = yRaw > 20_000 ? 10_000 : yRaw > 8_000 ? 4_000 : yRaw > 3_000 ? 2_000 : yRaw > 1_000 ? 500 : 100;
+const Y_MAX = Math.ceil(yRaw / yStep) * yStep;
+const toX = (ms: number) => (ms / T_MAX) * 100;
+const toY = (tokens: number) => (1 - tokens / Y_MAX) * 100;
+const tTicks = Array.from({ length: T_MAX / tStep + 1 }, (_, index) => index * tStep);
+const yTicks = Array.from({ length: Y_MAX / yStep + 1 }, (_, index) => index * yStep);
+const formatTokens = (value: number) => (value >= 1000 ? `${value / 1000}K` : String(value));
+const labelEnds = series.length <= 4;
+const data = JSON.stringify({ tMax: T_MAX, series: series.map(({ label, slot, points }) => ({ label, slot, points })) });
+---
+
+{series.length > 0 && (
+	<div class="panel">
+		<div class="panel-head">
+			<h3 class="h3">Output tokens over time</h3>
+			<ul class="legend" aria-label="Legend">
+				{series.map((line) => (
+					<li><span class="legend-key" style={`--series: var(--s${line.slot})`}></span>{line.label}</li>
+				))}
+			</ul>
+		</div>
+		<div class="lines" data-lines>
+			<script type="application/json" data-lines-data set:html={data} />
+			<div class="lines-plot" data-lines-plot>
+				{yTicks.map((tick) => (
+					<span class="grid-y" style={`top:${toY(tick)}%`}><span class="tick-y num">{formatTokens(tick)}</span></span>
+				))}
+				{tTicks.map((tick) => (
+					<span class="grid-x" style={`left:${toX(tick)}%`}><span class="tick-x num">{tick / 1000}s</span></span>
+				))}
+				<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+					{series.map((line) => (
+						<polyline
+							points={line.points.map(([t, tokens]) => `${toX(t)},${toY(tokens)}`).join(" ")}
+							fill="none"
+							stroke={`var(--s${line.slot})`}
+							stroke-width="2"
+							vector-effect="non-scaling-stroke"
+							stroke-linejoin="round"
+							stroke-linecap="round"
+						/>
+					))}
+				</svg>
+				{series.map((line) => {
+					const [t, tokens] = line.points.at(-1)!;
+					return (
+						<span class:list={["end", toX(t) > 80 && "end-left"]} style={`left:${toX(t)}%;top:${toY(tokens)}%;--series: var(--s${line.slot})`}>
+							{labelEnds && <span class="end-label">{line.label}</span>}
+						</span>
+					);
+				})}
+				<span class="cross" data-cross hidden></span>
+				<span class="cross-tip num" data-cross-tip hidden></span>
+			</div>
+		</div>
+	</div>
+)}
+
+<style>
+	.panel {
+		min-width: 0;
+		padding: 20px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-l);
+		background: var(--bg-1);
+	}
+
+	.panel-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px 16px;
+		margin-bottom: 16px;
+	}
+
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 14px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		color: var(--ink-2);
+		font-size: 12px;
+	}
+
+	.legend li {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.legend-key {
+		width: 12px;
+		height: 2px;
+		border-radius: 1px;
+		background: var(--series);
+	}
+
+	.lines {
+		padding: 8px 8px 28px 36px;
+	}
+
+	.lines-plot {
+		position: relative;
+		height: 280px;
+		border-bottom: 1px solid var(--line-2);
+		touch-action: pan-y;
+	}
+
+	.lines-plot svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+	}
+
+	.grid-y,
+	.grid-x {
+		position: absolute;
+	}
+
+	.grid-y {
+		left: 0;
+		right: 0;
+		height: 1px;
+		background: var(--line);
+	}
+
+	.grid-x {
+		top: 0;
+		bottom: 0;
+		width: 1px;
+	}
+
+	.tick-y,
+	.tick-x {
+		position: absolute;
+		color: var(--ink-3);
+		font-size: 11px;
+		white-space: nowrap;
+	}
+
+	.tick-y {
+		right: calc(100% + 8px);
+		transform: translateY(-50%);
+	}
+
+	.tick-x {
+		top: calc(100% + 8px);
+		transform: translateX(-50%);
+	}
+
+	.end {
+		position: absolute;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--series);
+		box-shadow: 0 0 0 2px var(--bg-1);
+		transform: translate(-50%, -50%);
+	}
+
+	.end-label {
+		position: absolute;
+		bottom: calc(100% + 4px);
+		left: 50%;
+		color: var(--ink-2);
+		font-size: 11px;
+		white-space: nowrap;
+		transform: translateX(-50%);
+	}
+
+	.end-left .end-label {
+		right: 0;
+		left: auto;
+		transform: none;
+	}
+
+	.cross {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: 1px;
+		background: var(--line-3);
+		pointer-events: none;
+	}
+
+	.cross-tip {
+		position: absolute;
+		top: 8px;
+		z-index: 3;
+		display: grid;
+		gap: 3px;
+		min-width: 170px;
+		padding: 8px 10px;
+		border: 1px solid var(--line-2);
+		border-radius: 8px;
+		background: var(--bg);
+		font-size: 12px;
+		pointer-events: none;
+	}
+
+	.cross-tip :global(.row) {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.cross-tip :global(.row b) {
+		margin-left: auto;
+		font-weight: 600;
+	}
+
+	.cross-tip :global(.key) {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+	}
+</style>
+
+<script>
+	import { escapeHtml } from "../../scripts/site/text";
+
+	// Crosshair: interpolate every series at the hovered time.
+	document.querySelectorAll<HTMLElement>("[data-lines]").forEach((root) => {
+		const data = JSON.parse(root.querySelector("[data-lines-data]")!.textContent!) as {
+			tMax: number;
+			series: Array<{ label: string; slot: number; points: Array<[number, number]> }>;
+		};
+		const plot = root.querySelector<HTMLElement>("[data-lines-plot]")!;
+		const cross = root.querySelector<HTMLElement>("[data-cross]")!;
+		const tip = root.querySelector<HTMLElement>("[data-cross-tip]")!;
+
+		const valueAt = (points: Array<[number, number]>, t: number) => {
+			const last = points[points.length - 1];
+			if (t >= last[0]) return last[1];
+			for (let index = 1; index < points.length; index++) {
+				const [t1, v1] = points[index];
+				const [t0, v0] = points[index - 1];
+				if (t <= t1) return v0 + ((v1 - v0) * (t - t0)) / Math.max(1, t1 - t0);
+			}
+			return 0;
+		};
+
+		plot.addEventListener("pointermove", (event) => {
+			const rect = plot.getBoundingClientRect();
+			const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+			const t = ratio * data.tMax;
+			cross.hidden = false;
+			tip.hidden = false;
+			cross.style.left = `${ratio * 100}%`;
+			tip.innerHTML =
+				`<span class="faint">${(t / 1000).toFixed(1)}s</span>` +
+				data.series
+					.map((series) => ({ ...series, value: Math.round(valueAt(series.points, t)) }))
+					.sort((a, b) => b.value - a.value)
+					.map(
+						(series) =>
+							`<span class="row"><span class="key" style="background:var(--s${series.slot})"></span>${escapeHtml(series.label)}<b>${series.value.toLocaleString("en-US")}</b></span>`,
+					)
+					.join("");
+			const left = ratio > 0.55 ? ratio * rect.width - tip.offsetWidth - 12 : ratio * rect.width + 12;
+			tip.style.left = `${left}px`;
+		});
+
+		plot.addEventListener("pointerleave", () => {
+			cross.hidden = true;
+			tip.hidden = true;
+		});
+	});
+</script>

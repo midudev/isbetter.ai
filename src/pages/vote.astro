@@ -1,0 +1,31 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Duel from "../components/site/Duel.astro";
+import { loadDuel } from "../server/pages";
+
+export const prerender = false;
+
+const kindParam = Astro.url.searchParams.get("kind");
+const kind = kindParam === "visual" || kindParam === "text" ? kindParam : null;
+const categoryParam = Astro.url.searchParams.get("category");
+const category = categoryParam && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categoryParam) ? categoryParam : null;
+const { duel, error } = await loadDuel(Astro.request, category ? { category } : { kind });
+---
+
+<Layout
+	active="vote"
+	title="Vote — isbetter.ai"
+	description="Two anonymous AI models, one prompt. Pick the better result and see who made it."
+	bare
+>
+	<main id="main" class="wrap vote-page">
+		<h1 class="sr-only">Blind duel</h1>
+		<Duel variant="full" duel={duel} error={error} kind={category ? null : kind} category={category} />
+	</main>
+</Layout>
+
+<style>
+	.vote-page {
+		max-width: 1600px;
+	}
+</style>

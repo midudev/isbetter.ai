@@ -1,0 +1,206 @@
+---
+import Layout from "../layouts/Layout.astro";
+import RankTable from "../components/site/RankTable.astro";
+import TopChain from "../components/site/TopChain.astro";
+import ScoreCost from "../components/site/ScoreCost.astro";
+import { loadLeaderboard, loadCategories } from "../server/pages";
+import { parseScope } from "../server/leaderboard";
+import { categoryLabel, formatInt, timeAgo } from "../scripts/site/format";
+
+export const prerender = false;
+
+let scope = "all";
+try {
+	scope = parseScope(Astro.url.searchParams.get("scope"));
+} catch {}
+
+const ctx = Astro.locals.cfContext;
+const [board, categories] = await Promise.all([
+	loadLeaderboard(scope, ctx ? (promise) => ctx.waitUntil(promise) : null),
+	loadCategories(),
+]);
+const scopes = ["all", ...categories.filter((category) => category !== "classic"), ...(categories.includes("classic") ? ["classic"] : [])];
+if (!scopes.includes(scope)) scopes.push(scope);
+const rows = board?.rows ?? [];
+const ranked = rows.filter((row) => row.rank != null);
+const updated = timeAgo(board?.computedAt ?? null);
+const scopeVotes = board?.totalVotes ?? 0;
+---
+
+<Layout
+	active="leaderboard"
+	title="Leaderboard — isbetter.ai"
+	description="AI models ranked by blind votes on outputs recorded with the same prompts, with confidence intervals, speed and cost."
+>
+	<main id="main" class="wrap board">
+		<header class="board-head">
+			<div>
+				<h1 class="display board-title">Leaderboard</h1>
+				<p class="lede">
+					Scores from blind votes on outputs recorded with the same prompts.{updated && ` Updated ${updated}.`}
+				</p>
+			</div>
+			<p class="counter">
+				<span class="counter-n" data-count-to={scopeVotes}>{formatInt(scopeVotes)}</span>
+				<span class="counter-label faint">blind votes{scope !== "all" && ` in ${categoryLabel(scope)}`}</span>
+			</p>
+		</header>
+
+		{scopes.length > 1 && (
+			<nav class="board-tools segmented" aria-label="Category">
+				{scopes.map((option) => (
+					<a href={option === "all" ? "/leaderboard" : `/leaderboard?scope=${option}`} aria-current={option === scope ? "page" : undefined}>
+						{categoryLabel(option)}
+					</a>
+				))}
+			</nav>
+		)}
+
+		{rows.length ? (
+			<>
+				<TopChain rows={ranked} />
+				<RankTable rows={rows} />
+			</>
+		) : (
+			<div class="placeholder">
+				<p class="h3">No votes here yet</p>
+				<p class="muted">Models show up once people start voting. Each one needs 20 votes before it gets a rank.</p>
+				<a class="btn btn-sm" href="/vote">Start voting</a>
+			</div>
+		)}
+
+		<div class="board-lower">
+			<ScoreCost rows={rows} />
+			<section class="panel method" aria-labelledby="method-title">
+				<h2 id="method-title" class="h3">How the ranking works</h2>
+				<ul>
+					<li><strong>Only blind votes count.</strong> Names stay hidden until you vote, and the sides are shuffled every time.</li>
+					<li><strong>Scores use a Bradley–Terry model</strong>, like Chatbot Arena. 1000 is the average model; 100 points apart means the higher one wins about 64% of the time.</li>
+					<li><strong>The bar is the 95% interval.</strong> When two bars overlap, the race is too close to call.</li>
+					<li><strong>New models start provisional</strong> and get a rank after {board?.minVotes ?? 20} votes.</li>
+					<li><strong>Speed and cost are measured</strong> on the recorded runs, not voted on.</li>
+				</ul>
+			</section>
+		</div>
+	</main>
+</Layout>
+
+<script>
+	// The vote counter rolls up once, like a scoreboard.
+	const counter = document.querySelector<HTMLElement>("[data-count-to]");
+	const target = Number(counter?.dataset.countTo ?? 0);
+	if (counter && target > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+		const start = performance.now();
+		const frame = (now: number) => {
+			const progress = Math.min(1, (now - start) / 1100);
+			counter.textContent = Math.round(target * (1 - (1 - progress) ** 4)).toLocaleString("en-US");
+			if (progress < 1) requestAnimationFrame(frame);
+		};
+		requestAnimationFrame(frame);
+	}
+</script>
+
+<style>
+	.board {
+		padding-top: clamp(40px, 6vw, 72px);
+		padding-bottom: 96px;
+	}
+
+	.board-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		justify-content: space-between;
+		gap: 24px;
+		margin-bottom: 24px;
+	}
+
+	.board-title {
+		margin-bottom: 16px;
+	}
+
+	.counter {
+		display: grid;
+		justify-items: end;
+		gap: 6px;
+		margin: 0;
+	}
+
+	.counter-n {
+		font-family: var(--font-pixel-dot);
+		font-size: clamp(44px, 7vw, 88px);
+		line-height: 0.85;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.counter-label {
+		font-size: 13px;
+	}
+
+	.board-tools {
+		margin-bottom: 32px;
+	}
+
+	.placeholder {
+		display: grid;
+		justify-items: start;
+		gap: 8px;
+		padding: 28px;
+		border: 1px dashed var(--line-2);
+		border-radius: var(--radius-l);
+	}
+
+	.placeholder p {
+		margin: 0;
+	}
+
+	.placeholder .btn {
+		margin-top: 8px;
+	}
+
+	.board-lower {
+		display: grid;
+		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+		gap: 16px;
+		margin-top: 16px;
+	}
+
+	.board-lower > :only-child {
+		grid-column: 1 / -1;
+	}
+
+	.panel {
+		padding: 20px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-l);
+		background: var(--bg-1);
+	}
+
+	.method ul {
+		display: grid;
+		gap: 14px;
+		margin: 16px 0 0;
+		padding: 0;
+		list-style: none;
+		color: var(--ink-2);
+		font-size: 14px;
+	}
+
+	.method strong {
+		color: var(--ink);
+		font-weight: 600;
+	}
+
+	@media (max-width: 960px) {
+		.board-lower {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	@media (max-width: 720px) {
+		.counter {
+			justify-items: start;
+		}
+	}
+</style>

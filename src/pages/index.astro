@@ -1,387 +1,417 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import ArenaFooter from "../components/ArenaFooter.astro";
-import ArenaHeader from "../components/ArenaHeader.astro";
-import ViewToolbar from "../components/ViewToolbar.astro";
-import { PROVIDER_LIST } from "../scripts/providers/registry";
+import Duel from "../components/site/Duel.astro";
+import RankTable from "../components/site/RankTable.astro";
+import TopChain from "../components/site/TopChain.astro";
+import BattleCard from "../components/site/BattleCard.astro";
+import CategoryShowcase from "../components/site/CategoryShowcase.astro";
+import { loadDuel, loadLeaderboard, loadPrompts } from "../server/pages";
+import { formatInt } from "../scripts/site/format";
+import { modelBrandFor } from "../scripts/model-icons";
 
-const PROMPT_EXAMPLES = [
-	{
-		label: "Pricing page",
-		prompt: "Build a responsive SaaS pricing page with three tiers, a monthly/yearly billing toggle, a feature comparison, and a clear highlighted plan.",
-	},
-	{
-		label: "Analytics dashboard",
-		prompt: "Build a polished analytics dashboard with KPI cards, an interactive revenue chart, a recent activity feed, and a responsive sidebar.",
-	},
-	{
-		label: "Kanban board",
-		prompt: "Build an interactive Kanban board with draggable task cards, three workflow columns, priority labels, and a form to add new tasks.",
-	},
-	{
-		label: "Music player",
-		prompt: "Build a modern music player with album artwork, playback controls, a seek bar, volume control, and an interactive track queue.",
-	},
-];
+export const prerender = false;
+
+const ctx = Astro.locals.cfContext;
+const [{ duel, error }, board, prompts] = await Promise.all([
+	loadDuel(Astro.request),
+	loadLeaderboard("all", ctx ? (promise) => ctx.waitUntil(promise) : null, { compact: true }),
+	loadPrompts({ home: true }),
+]);
+const visual = prompts.filter((prompt) => prompt.kind === "visual");
+const classics = prompts.filter((prompt) => prompt.kind === "text");
+const ranked = board?.rows.filter((row) => row.rank != null) ?? [];
+// 3D and animations get their own showcases below the general battles.
+const SHOWCASES = ["3d", "animation"];
+const general = visual.filter((prompt) => !SHOWCASES.includes(prompt.category));
+const byCategory = (category: string) => visual.filter((prompt) => prompt.category === category);
+const playgroundModels = [
+	["anthropic/claude-opus-5.5", "Claude Opus 5.5"],
+	["openai/gpt-6.1-sol", "GPT-6.1 Sol"],
+	["google/gemini-3.8-flash", "Gemini 3.8 Flash"],
+	["deepseek/deepseek-v4-pro", "DeepSeek V4 Pro"],
+	["moonshotai/kimi-k3", "Kimi K3"],
+	["x-ai/grok-5", "Grok"],
+] as const;
+
+// Bold pixel glyphs for the headline operator, drawn on the same 8×11 grid
+// so the swap from ? to > or < never changes weight.
+const GLYPHS = {
+	q: [".XXXXXX.", "XX....XX", "XX....XX", "......XX", ".....XX.", "....XX..", "...XX...", "...XX...", "........", "...XX...", "...XX..."],
+	gt: ["........", ".XX.....", "..XX....", "...XX...", "....XX..", ".....XX.", "....XX..", "...XX...", "..XX....", ".XX.....", "........"],
+	lt: ["........", ".....XX.", "....XX..", "...XX...", "..XX....", ".XX.....", "..XX....", "...XX...", "....XX..", ".....XX.", "........"],
+};
+const glyphPath = (rows: string[]) =>
+	rows.flatMap((row, y) => [...row].map((cell, x) => (cell === "X" ? `M${x} ${y}h1v1h-1z` : ""))).join("");
 ---
 
-<Layout>
-	<div class="app-shell flex flex-col">
-		<ArenaHeader />
-
-		<main class="flex-1 pb-8">
-			<section class="arena-intro pb-6 pt-8 lg:pb-7 lg:pt-10">
-				<h1 class="max-w-3xl text-balance text-[clamp(2rem,4.5vw,3.75rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-[var(--color-ink)]">
-					Compare AI models. Side by side.
+<Layout active="home">
+	<main id="main">
+		<section class="hero wrap">
+			<div class="hero-copy">
+				<h1 class="display">
+					Which one is better<span class="sr-only">?</span><svg class="q" viewBox="0 0 8 11" aria-hidden="true" data-q="q" shape-rendering="crispEdges">
+						{Object.entries(GLYPHS).map(([name, rows]) => <path data-glyph={name} d={glyphPath(rows)} />)}
+					</svg>
 				</h1>
-				<p class="mt-3 max-w-2xl text-[13px] leading-6 text-[var(--color-ink-dim)] sm:text-[14px]">
-					Give every model the same prompt and compare the answer, code, preview, speed, and cost.
+				<p class="lede">
+					Two AI models got the same prompt. You don't know which is which. Pick the better result and we'll show you who made it.
 				</p>
-			</section>
-
-			<section class="battle-composer panel-premium overflow-visible" aria-labelledby="battle-builder-title">
-				<h2 id="battle-builder-title" class="sr-only">Configure a new battle</h2>
-
-				<div class="grid lg:grid-cols-[minmax(18rem,0.82fr)_minmax(0,1.45fr)]">
-					<div class="min-w-0 border-b border-[var(--color-line)] p-4 sm:p-5 lg:border-b-0 lg:border-r">
-						<div class="flex items-center justify-between gap-3">
-							<p class="composer-label">
-								<span class="composer-step">01</span>
-								Models
-							</p>
-							<span class="inline-flex items-baseline gap-1.5 whitespace-nowrap text-[11px] text-[var(--color-ink-faint)]">
-								<span class="font-semibold tabular-nums text-[var(--color-ink)]"><span id="model-count" aria-live="polite">0</span>/6</span>
-								<span>selected</span>
-							</span>
-						</div>
-						<p class="mt-2 text-[12px] leading-relaxed text-[var(--color-ink-faint)]">
-							Choose at least two models.
-						</p>
-
-						<div class="mt-4 flex min-h-11 flex-wrap items-center gap-2" id="models-chips">
-							<div class="relative" id="add-model-wrap">
-								<button
-									id="add-model-btn"
-									aria-expanded="false"
-									aria-controls="model-dropdown"
-									class="control-surface flex min-h-10 items-center gap-2 border-dashed px-3 text-[12px] hover:!border-[var(--color-accent)]"
-									title="add model · shortcut: M"
-								>
-									<svg class="size-4"><use href="#i-plus"></use></svg>
-									<span>Add model</span>
-									<kbd class="key-hint">M</kbd>
-								</button>
-
-								<div
-									id="model-dropdown"
-									class="absolute left-0 top-full z-30 mt-2 hidden w-[min(92vw,440px)] overflow-hidden rounded-xl border border-[var(--color-line-hi)] bg-[var(--color-panel)] shadow-2xl"
-								>
-									<div class="no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--color-line)] p-1.5" role="tablist" aria-label="Model provider">
-									<button type="button" role="tab" aria-selected="true" data-provtab="all" class="flex shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] transition-colors">
-										<svg class="size-4"><use href="#i-world"></use></svg>
-										All
-									</button>
-									{PROVIDER_LIST.map((provider) => (
-										<button type="button" role="tab" aria-selected="false" data-provtab={provider.id} class="flex shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] transition-colors">
-											<img
-												src={provider.logo}
-												alt=""
-												class:list={["size-4 object-contain", { "brightness-0 invert": provider.logoMonochrome }]}
-											/>
-											{provider.short}
-											<span data-provider-ready={provider.id} class="hidden size-1 rounded-full bg-emerald-400" title="configured"></span>
-										</button>
-									))}
-									</div>
-									<div class="flex items-center gap-2 border-b border-[var(--color-line)] px-3 py-2.5">
-										<svg class="size-4 text-[var(--color-ink-faint)]"><use href="#i-search"></use></svg>
-										<input
-											id="model-search"
-											type="text"
-											placeholder="Search available models…"
-											autocomplete="off"
-											spellcheck="false"
-											class="w-full bg-transparent text-[12px] text-[var(--color-ink)] outline-none placeholder:text-[var(--color-ink-faint)]"
-										/>
-									</div>
-									<ul id="model-list" role="listbox" class="no-scrollbar max-h-[320px] overflow-y-auto py-1 text-[12px]">
-										<li class="px-3 py-6 text-center text-[var(--color-ink-faint)]">loading models…</li>
-									</ul>
-								</div>
-							</div>
-					</div>
-						<div class="mt-5 border-t border-[var(--color-line)] pt-3">
-							<button
-								id="sys-toggle"
-								class="flex w-full items-center gap-2 py-2 text-left text-[12px] text-[var(--color-ink-dim)] transition-colors hover:text-[var(--color-ink)]"
-								title="system prompt · shortcut: S"
-								aria-expanded="false"
-								aria-controls="sys-panel"
-							>
-								<svg id="sys-chevron" class="size-4 transition-transform"><use href="#i-chevron"></use></svg>
-								<span>Advanced instructions</span>
-								<kbd class="key-hint ml-auto">S</kbd>
-							</button>
-							<div id="sys-panel" class="hidden pt-2">
-								<textarea
-									id="system-prompt"
-									rows="7"
-									spellcheck="false"
-									aria-label="System prompt"
-									class="control-surface no-scrollbar w-full resize-y p-3.5 font-mono text-[11px] leading-relaxed outline-none focus:border-[var(--color-accent)]/50"
-								></textarea>
-								<div class="mt-2 flex justify-end">
-									<button id="sys-reset" class="flex items-center gap-1.5 text-[11px] text-[var(--color-ink-faint)] transition-colors hover:text-[var(--color-ink)]">
-										<svg class="size-3.5"><use href="#i-refresh"></use></svg>
-										<span>Reset to default</span>
-									</button>
-								</div>
-							</div>
-						</div>
-					</div>
-
-					<div class="min-w-0 p-4 sm:p-5">
-						<div class="flex items-center justify-between gap-3">
-							<label class="composer-label" for="prompt">
-								<span class="composer-step">02</span>
-								Prompt
-							</label>
-						</div>
-						<div id="prompt-shell" class="prompt-shell relative mt-3">
-							<textarea
-								id="prompt"
-								rows="5"
-								placeholder="What should every model build?"
-								spellcheck="false"
-								aria-describedby="prompt-error"
-								class="no-scrollbar block w-full resize-y bg-transparent px-4 pb-2 pt-4 text-[14px] leading-relaxed text-[var(--color-ink)] outline-none placeholder:text-[var(--color-ink-faint)] sm:text-[15px]"
-							></textarea>
-							<div
-								id="prompt-examples"
-								class="no-scrollbar absolute inset-x-0 bottom-0 flex translate-y-0 items-center gap-1 overflow-x-auto bg-gradient-to-t from-[var(--color-surface)] via-[var(--color-surface)]/95 to-transparent px-3 pb-2 pt-5 opacity-100 transition-[opacity,transform] duration-200 ease-out"
-								aria-label="Example prompts"
-								aria-hidden="false"
-							>
-								<span class="shrink-0 px-1 font-pixel text-[9px] uppercase tracking-[0.14em] text-[var(--color-ink-faint)]">Try</span>
-								{PROMPT_EXAMPLES.map((example) => (
-									<button
-										type="button"
-										data-prompt-example={example.prompt}
-										aria-controls="prompt"
-										class="shrink-0 rounded-md px-2.5 py-1.5 text-[11px] text-[var(--color-ink-dim)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]"
-									>
-										{example.label}
-									</button>
-								))}
-							</div>
-						</div>
-						<div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-							<p id="prompt-error" class="hidden text-[11px] text-red-400" role="alert">Write a prompt before starting the battle.</p>
-							<div class="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
-								<button
-									id="blind-mode-btn"
-									type="button"
-									class="control-surface flex min-h-11 flex-1 items-center justify-center gap-2 px-3 text-[11px] sm:flex-none"
-									data-tip="Hide model names until you reveal them. Cards are shuffled so you judge quality without knowing who wrote what. Shortcut: B"
-									aria-pressed="false"
-								>
-									<svg class="size-4"><use id="blind-mode-icon" href="#i-eye"></use></svg>
-									<span>Blind comparison</span>
-									<kbd class="key-hint">B</kbd>
-									<span id="blind-mode-check" class="grid size-4 place-items-center rounded border border-[var(--color-line-hi)] text-transparent" aria-hidden="true">
-										<svg class="size-3"><use href="#i-check"></use></svg>
-									</span>
-								</button>
-								<button
-									id="share-public-btn"
-									type="button"
-									hidden
-									class="control-surface hidden min-h-11 flex-1 items-center justify-center gap-2 px-3 text-[11px] sm:flex-none"
-									data-tip="When enabled, successful results are published after the battle and you get a unique shareable URL. Only the prompt and model outputs are uploaded — never API keys or personal data. Fully anonymous."
-									aria-pressed="false"
-									aria-hidden="true"
-									tabindex="-1"
-								>
-									<svg class="size-4"><use id="share-public-icon" href="#i-world"></use></svg>
-									<span>Share public</span>
-									<span id="share-public-check" class="grid size-4 place-items-center rounded border border-[var(--color-line-hi)] text-transparent" aria-hidden="true">
-										<svg class="size-3"><use href="#i-check"></use></svg>
-									</span>
-								</button>
-								<button
-									id="run-btn"
-									class="action-primary group flex min-h-11 flex-1 shrink-0 items-center justify-center gap-2 px-5 text-[13px] font-semibold sm:w-auto sm:flex-none"
-								>
-									<svg id="run-icon" class="size-4"><use href="#i-play"></use></svg>
-									<span id="run-label">Run battle</span>
-									<kbd id="run-shortcut" class="key-hint key-hint-inverse">⌘↵</kbd>
-								</button>
-							</div>
-						</div>
-					</div>
-				</div>
-			</section>
-
-			<section class="results-stage pt-7 sm:pt-9" aria-labelledby="results-title">
-				<header class="flex min-h-11 flex-wrap items-center justify-between gap-3">
-					<h2 id="results-title" class="font-pixel text-[14px] tracking-[0.04em] text-[var(--color-ink)]">Results</h2>
-					<div id="results-toolbar-wrap" class="hidden">
-						<ViewToolbar />
-					</div>
-				</header>
-
-				<section id="results" role="tabpanel" aria-label="Model results" class="grid flex-1 content-start gap-4 py-4 sm:py-5 grid-cols-[repeat(auto-fill,minmax(min(22rem,100%),1fr))]">
-					<div id="empty-state" class="col-span-full flex items-center gap-3 rounded-xl border border-dashed border-[var(--color-line)] px-4 py-5 text-[12px] text-[var(--color-ink-faint)]">
-						<svg class="size-4 shrink-0"><use href="#i-vs"></use></svg>
-						<p>Run a battle to compare every model here.</p>
-						</div>
-				</section>
-			</section>
-
-		<section id="battle-summary" class="mb-6 hidden overflow-hidden">
-			<header class="flex flex-wrap items-center gap-3 border-b border-[var(--color-line)] px-4 py-3.5 sm:px-5">
-				<svg class="size-4 text-[var(--color-accent)]"><use href="#i-trophy"></use></svg>
-				<div>
-					<h2 class="font-pixel text-[11px] uppercase tracking-[0.14em] text-[var(--color-ink)]">Battle analysis</h2>
-					<p class="mt-0.5 text-[10px] text-[var(--color-ink-faint)]">Performance and cost, normalized side by side</p>
-				</div>
-			</header>
-			<div class="grid border-b border-[var(--color-line)] lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-				<div id="battle-timeline" class="min-w-0 border-b border-[var(--color-line)] lg:border-b-0 lg:border-r"></div>
-				<aside id="battle-insights"></aside>
-			</div>
-			<div class="scroll-affordance"><div id="battle-summary-list" class="overflow-x-auto"></div></div>
-		</section>
-		<section id="share-panel" class="mb-6 hidden py-4" aria-labelledby="share-title" hidden aria-hidden="true">
-			<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-				<div class="flex max-w-3xl items-start gap-3">
-					<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--color-accent)]/10 text-[var(--color-accent)]">
-						<svg class="size-4"><use href="#i-world"></use></svg>
-					</span>
-					<div>
-						<h2 id="share-title" class="text-[13px] text-[var(--color-ink)]">Share these results?</h2>
-						<p class="mt-1 text-[11px] leading-relaxed text-[var(--color-ink-faint)]">
-							Optional and fully anonymous. Only the prompt and successful model results are uploaded —
-							never your API keys, system prompt, or any personal information. Publishing creates a unique URL you can copy and share.
-						</p>
-						<p id="share-status" class="mt-2 hidden text-[11px]" role="status" aria-live="polite"></p>
-						<div id="share-url-row" class="mt-3 hidden flex-wrap items-center gap-2">
-							<input
-								id="share-url"
-								type="text"
-								readonly
-								class="min-w-0 flex-1 rounded-lg border border-[var(--color-line-hi)] bg-[var(--color-panel)] px-3 py-2 font-mono text-[11px] text-[var(--color-ink)] outline-none focus:border-[var(--color-accent)]"
-								aria-label="Public battle URL"
-							/>
-						</div>
-					</div>
-				</div>
-				<button
-					id="share-battle-btn"
-					type="button"
-					class="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2.5 text-[12px] font-medium text-black transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-50"
-				>
-					<svg class="size-4"><use href="#i-world"></use></svg>
-					<span>Publish &amp; get link</span>
-				</button>
 			</div>
 		</section>
-		</main>
 
-		<ArenaFooter />
-	</div>
-
-	<!-- ============================== API KEY MODAL ============================== -->
-	<div id="key-modal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="key-modal-title">
-		<div id="key-backdrop" class="absolute inset-0 bg-black/80 backdrop-blur-md"></div>
-		<div class="panel-premium absolute left-1/2 top-1/2 w-[min(92vw,480px)] -translate-x-1/2 -translate-y-1/2 p-5 shadow-2xl sm:p-6">
-			<div class="flex items-center gap-2.5">
-				<span class="grid size-10 place-items-center rounded-xl bg-[var(--color-accent)]/10 text-[var(--color-accent)]">
-					<svg class="size-5"><use href="#i-key"></use></svg>
-				</span>
-				<div>
-					<h2 id="key-modal-title" class="text-[14px] font-medium text-[var(--color-ink)]">Connect providers</h2>
-					<p class="mt-0.5 text-[11px] text-[var(--color-ink-faint)]">Keys stay in this browser and are only sent to their provider.</p>
-				</div>
-			</div>
-			<p id="key-modal-message" class="mt-4 hidden rounded-lg border border-[var(--color-accent)]/30 bg-[var(--color-accent)]/10 px-3 py-2 text-[12px] text-[var(--color-accent)]" role="status"></p>
-			<div class="no-scrollbar mt-4 max-h-[min(60vh,560px)] space-y-3 overflow-y-auto pr-1">
-				{PROVIDER_LIST.map((provider) => (
-					<div data-key-provider={provider.id}>
-						<div class="mb-1 flex items-center justify-between gap-3">
-							<span class="flex items-center gap-1.5 text-[11px] text-[var(--color-ink-dim)]">
-								<img
-									src={provider.logo}
-									alt=""
-									class:list={["size-4 object-contain", { "brightness-0 invert": provider.logoMonochrome }]}
-								/>
-								{provider.name}
-							</span>
-							{provider.keyUrl ? (
-								<a href={provider.keyUrl} target="_blank" rel="noopener" class="text-[10px] text-[var(--color-ink-faint)] underline-offset-2 hover:text-[var(--color-ink-dim)] hover:underline">get a key →</a>
-							) : (
-								<span class="text-[10px] text-[var(--color-ink-faint)]">{provider.credentialHelp}</span>
-							)}
-						</div>
-						<div class="control-surface flex items-center gap-2 px-3 focus-within:border-[var(--color-accent)]/45">
-							<input
-								id={`api-key-${provider.id}`}
-								type={provider.id === "local" ? "text" : "password"}
-								inputmode={provider.id === "local" ? "url" : "text"}
-								placeholder={provider.keyPlaceholder}
-								aria-label={`${provider.name} ${provider.credentialLabel}`}
-								autocomplete="off"
-								spellcheck="false"
-								class:list={["w-full bg-transparent font-mono text-[13px] text-[var(--color-ink)] outline-none placeholder:text-[var(--color-ink-faint)]"]}
-							/>
-						</div>
-						{provider.credentialHelp && provider.id !== "local" && (
-							<p class="mt-1 text-[10px] leading-relaxed text-[var(--color-ink-faint)]">{provider.credentialHelp}</p>
-						)}
-						{provider.id === "local" && (
-							<p class="mt-1 text-[10px] leading-relaxed text-[var(--color-ink-faint)]">Make sure your local server has CORS enabled. A LAN or VPN address (<code>http://192.168.1.20:8080/v1</code>) also needs the browser's local network permission, or https on the server.</p>
-						)}
-					</div>
-				))}
-			</div>
-			<div class="mt-4 flex items-center justify-end gap-2">
-				<button id="key-cancel" class="control-surface px-4 text-[12px]">
-					Cancel
-				</button>
-				<button id="key-save" class="action-primary flex items-center gap-1.5 px-4 text-[12px] font-semibold">
-					<svg class="size-4"><use href="#i-check"></use></svg>
-					<span>Save</span>
-				</button>
-			</div>
+		<div class="wrap hero-duel">
+			<Duel variant="hero" duel={duel} error={error} />
 		</div>
-	</div>
 
-	<!-- ============================== HISTORY DRAWER ============================== -->
-	<div id="history-drawer" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="history-title">
-		<div id="history-backdrop" class="absolute inset-0 bg-black/80 backdrop-blur-md"></div>
-		<aside
-			id="history-panel"
-			class="absolute right-0 top-0 flex h-full w-[min(94vw,480px)] translate-x-full flex-col border-l border-[var(--color-line-hi)] bg-[var(--color-panel)] shadow-2xl transition-transform duration-300"
-		>
-			<header class="flex items-center gap-2.5 border-b border-[var(--color-line)] px-4 py-3.5">
-				<span class="grid size-10 place-items-center rounded-xl bg-[var(--color-accent)]/10 text-[var(--color-accent)]">
-					<svg class="size-5"><use href="#i-history"></use></svg>
-				</span>
-				<div class="flex-1">
-					<h2 id="history-title" class="text-[14px] font-medium text-[var(--color-ink)]">Battle history</h2>
-					<p class="text-[11px] text-[var(--color-ink-faint)]">stored locally in this browser</p>
+		<section class="section" aria-labelledby="ranking-title">
+			<div class="wrap">
+				<div class="section-head">
+					<div>
+						<h2 id="ranking-title" class="h2">Ranked by blind votes</h2>
+						<p>
+							{board && board.totalVotes > 0
+								? `${formatInt(board.totalVotes)} votes so far. A model needs ${board.minVotes} before it gets a rank.`
+								: "The leaderboard fills up as people vote. Every model needs 20 votes before it gets a rank."}
+						</p>
+					</div>
+					<a class="text-link" href="/leaderboard">Full leaderboard</a>
 				</div>
-				<button id="history-clear" aria-label="Clear battle history" class="hidden items-center gap-1.5 rounded-md border border-[var(--color-line)] px-2 py-1.5 text-[11px] text-[var(--color-ink-faint)] transition-colors hover:border-red-500/40 hover:text-red-400">
-					<svg class="size-3.5"><use href="#i-trash"></use></svg>
-					<span>clear</span>
-				</button>
-				<button id="history-close" aria-label="Close battle history" class="grid size-8 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-line)] hover:text-[var(--color-ink)]">
-					<svg class="size-4"><use href="#i-x"></use></svg>
-				</button>
-			</header>
-			<div id="history-list" class="flex-1 overflow-y-auto p-3"></div>
-		</aside>
-	</div>
+
+				{ranked.length ? (
+					<>
+						<TopChain rows={ranked} />
+						<RankTable rows={ranked.slice(0, 5)} compact />
+					</>
+				) : (
+					<div class="placeholder">
+						<p class="h3">No ranked models yet</p>
+						<p class="muted">Cast the first votes and the ranking starts here.</p>
+						<a class="btn btn-sm" href="/vote">Start voting</a>
+					</div>
+				)}
+			</div>
+		</section>
+
+		<section class="section" aria-labelledby="battles-title">
+			<div class="wrap">
+				<div class="section-head">
+					<div>
+						<h2 id="battles-title" class="h2">Recorded battles</h2>
+						<p>One prompt, every model. Open a battle to see each result, its code, how long it took and what it cost.</p>
+					</div>
+					<a class="text-link" href="/battles">All battles</a>
+				</div>
+
+				{general.length ? (
+					<ul class="battle-grid">
+						{general.slice(0, 3).map((prompt) => (
+							<li><BattleCard prompt={prompt} /></li>
+						))}
+					</ul>
+				) : (
+					<div class="placeholder">
+						<p class="h3">The first battles are being recorded</p>
+						<p class="muted">Check back soon, or run your own in the playground.</p>
+					</div>
+				)}
+			</div>
+		</section>
+
+		<CategoryShowcase
+			category="3d"
+			title="Worlds in one file"
+			description="Scenes, objects and tiny worlds built with three.js or CSS 3D. Same prompt, very different worlds."
+			prompts={byCategory("3d")}
+		/>
+
+		<CategoryShowcase
+			category="animation"
+			title="Explained in motion"
+			description="Animated infographics that explain one idea, step by step. Judge what you understand, not just what moves."
+			prompts={byCategory("animation")}
+		/>
+
+		{classics.length > 0 && (
+			<section class="section" aria-labelledby="classics-title">
+				<div class="wrap classics">
+					<div class="classics-head">
+						<h2 id="classics-title" class="h2">The classics</h2>
+						<p class="muted">The questions everyone asks a new model. Short answers, quick votes.</p>
+						<a class="btn" href="/vote?kind=text">Vote on the classics</a>
+					</div>
+					<ul class="classics-list">
+						{classics.slice(0, 5).map((classic) => (
+							<li>
+								<a href={`/battles/${classic.slug}`}>
+									<span class="classic-q">{classic.prompt}</span>
+									<span class="classic-meta">
+										<span>{classic.models.length} models answered</span>
+										<span class="faint"><span class="pixel classic-votes">{formatInt(classic.stats.votes)}</span> votes</span>
+									</span>
+								</a>
+							</li>
+						))}
+					</ul>
+				</div>
+			</section>
+		)}
+
+		<section class="section" aria-labelledby="playground-title">
+			<div class="wrap playground">
+				<div>
+					<h2 id="playground-title" class="h2">Run your own battle</h2>
+					<p class="muted playground-copy">
+						Bring your API keys and send one prompt to up to six models at once. Watch them stream side by side with speed, tokens and cost. Your keys stay on your device.
+					</p>
+					<a class="btn btn-primary" href="/playground">Open the playground</a>
+				</div>
+				<div class="mini-composer" aria-hidden="true">
+					<div class="mini-models">
+						{playgroundModels.map(([id, label]) => {
+							const brand = modelBrandFor(id);
+							return (
+								<span class="mini-model">
+									{brand && <img loading="lazy" class:list={["model-logo", brand.monochrome && "is-mono"]} src={brand.logo} alt="" />}
+									{label}
+								</span>
+							);
+						})}
+					</div>
+					<div class="mini-prompt">
+						<span class="mini-caret">Build a Tetris clone with a ghost piece and a hold queue</span>
+						<span class="btn btn-primary btn-sm">Run battle <kbd>⌘↵</kbd></span>
+					</div>
+				</div>
+			</div>
+		</section>
+	</main>
 </Layout>
 
-<script src="../scripts/app.ts"></script>
+<script>
+	import { initGallery } from "../scripts/site/gallery";
+
+	initGallery();
+
+	const q = document.querySelector<SVGElement>("[data-q]");
+	if (q && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+		["gt", "lt", "gt", "q"].forEach((glyph, index) => setTimeout(() => (q.dataset.q = glyph), 700 + index * 170));
+	}
+</script>
+
+<style>
+	.hero {
+		padding-top: clamp(48px, 8vw, 96px);
+		padding-bottom: 32px;
+	}
+
+	.hero-copy {
+		display: grid;
+		gap: 20px;
+	}
+
+	/* The question mark is the duel operator: it flips once on load. */
+	.q {
+		display: inline-block;
+		width: 0.53em;
+		height: 0.73em;
+		margin-left: 0.08em;
+		fill: currentColor;
+		vertical-align: baseline;
+	}
+
+	.q path {
+		display: none;
+	}
+
+	.q[data-q="q"] [data-glyph="q"],
+	.q[data-q="gt"] [data-glyph="gt"],
+	.q[data-q="lt"] [data-glyph="lt"] {
+		display: inline;
+	}
+
+	.hero-duel {
+		padding-bottom: clamp(56px, 8vw, 104px);
+	}
+
+	.placeholder {
+		display: grid;
+		justify-items: start;
+		gap: 8px;
+		padding: 28px;
+		border: 1px dashed var(--line-2);
+		border-radius: var(--radius-l);
+	}
+
+	.placeholder p {
+		margin: 0;
+	}
+
+	.placeholder .btn {
+		margin-top: 8px;
+	}
+
+	/* -------------------------------- Battles -------------------------------- */
+	.battle-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+		gap: 16px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	/* -------------------------------- Classics ------------------------------- */
+	.classics {
+		display: grid;
+		grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+		gap: 32px 64px;
+		align-items: start;
+	}
+
+	.classics-head {
+		display: grid;
+		justify-items: start;
+		gap: 12px;
+	}
+
+	.classics-head p {
+		margin: 0 0 12px;
+		max-width: 26rem;
+	}
+
+	.classics-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		border-top: 1px solid var(--line);
+	}
+
+	.classics-list a {
+		display: grid;
+		gap: 6px;
+		padding: 18px 0;
+		border-bottom: 1px solid var(--line);
+		transition: padding 200ms var(--ease-out);
+	}
+
+	.classics-list a:hover {
+		padding-left: 8px;
+	}
+
+	.classic-q {
+		font-size: 17px;
+		font-weight: 500;
+		letter-spacing: -0.015em;
+	}
+
+	.classic-meta {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 4px 16px;
+		color: var(--ink-2);
+		font-size: 13px;
+	}
+
+	.classic-votes {
+		color: var(--ink-2);
+	}
+
+	@media (max-width: 820px) {
+		.classics {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	/* ------------------------------- Playground ------------------------------ */
+	.playground {
+		display: grid;
+		grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+		gap: 40px 64px;
+		align-items: center;
+	}
+
+	.playground-copy {
+		max-width: 30rem;
+		margin: 16px 0 24px;
+	}
+
+	.mini-composer {
+		display: grid;
+		gap: 12px;
+		padding: 16px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-l);
+		background: var(--bg-1);
+	}
+
+	.mini-models {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.mini-model {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 32px;
+		padding: 0 10px;
+		border: 1px solid var(--line-2);
+		border-radius: 8px;
+		font-size: 13px;
+	}
+
+	.mini-model .model-logo {
+		width: 14px;
+		height: 14px;
+	}
+
+	.mini-prompt {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 16px;
+		min-height: 104px;
+		padding: 14px;
+		border: 1px solid var(--line-2);
+		border-radius: 12px;
+		background: var(--bg);
+		font-size: 14px;
+	}
+
+	.mini-caret {
+		align-self: flex-start;
+		color: var(--ink-2);
+	}
+
+	.mini-caret::after {
+		content: "";
+		display: inline-block;
+		width: 2px;
+		height: 1.1em;
+		margin-left: 2px;
+		vertical-align: text-bottom;
+		background: var(--ink);
+		animation: caret 1.1s steps(1) infinite;
+	}
+
+	@keyframes caret {
+		50% {
+			opacity: 0;
+		}
+	}
+
+	@media (max-width: 820px) {
+		.playground {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	@media (max-width: 520px) {
+		.mini-prompt {
+			flex-direction: column;
+			align-items: stretch;
+		}
+	}
+</style>

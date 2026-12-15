@@ -1,0 +1,98 @@
+---
+import type { PromptListItem } from "../../server/catalog";
+import BattleCard from "./BattleCard.astro";
+import { categoryTagHTML } from "../../scripts/site/category";
+import { categoryLabel } from "../../scripts/site/format";
+
+interface Props {
+	category: string;
+	title: string;
+	description: string;
+	prompts: PromptListItem[];
+}
+
+// One category, its newest battle large and live, two more beside it.
+const { category, title, description, prompts } = Astro.props;
+const [featured, ...rest] = prompts;
+const id = `showcase-${category}`;
+---
+
+{featured && (
+	<section class="section" aria-labelledby={id}>
+		<div class="wrap">
+			<div class="showcase-head">
+				<div class="showcase-copy">
+					<span class="tag is-strong" set:html={categoryTagHTML(category)} />
+					<h2 id={id} class="h2">{title}</h2>
+					<p class="muted">{description}</p>
+				</div>
+				<div class="showcase-links">
+					<a class="btn btn-sm" href={`/vote?category=${category}`}>Vote on {categoryLabel(category)}</a>
+					<a class="text-link" href={`/battles?category=${category}`}>All battles in {categoryLabel(category)}</a>
+				</div>
+			</div>
+			<ul class:list={["showcase-grid", !rest.length && "is-single"]}>
+				<li class="showcase-featured"><BattleCard prompt={featured} featured /></li>
+				{rest.slice(0, 2).map((prompt) => (
+					<li><BattleCard prompt={prompt} /></li>
+				))}
+			</ul>
+		</div>
+	</section>
+)}
+
+<style>
+	.showcase-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		justify-content: space-between;
+		gap: 16px 32px;
+		margin-bottom: 32px;
+	}
+
+	.showcase-copy {
+		display: grid;
+		justify-items: start;
+		gap: 14px;
+	}
+
+	.showcase-copy p {
+		max-width: 34rem;
+		margin: 0;
+	}
+
+	.showcase-links {
+		display: flex;
+		align-items: center;
+		gap: 20px;
+	}
+
+	.showcase-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		grid-auto-rows: auto;
+		gap: 16px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.showcase-featured {
+		grid-row: span 2;
+	}
+
+	.showcase-grid.is-single {
+		grid-template-columns: 1fr;
+	}
+
+	@media (max-width: 860px) {
+		.showcase-grid {
+			grid-template-columns: 1fr;
+		}
+
+		.showcase-featured {
+			grid-row: auto;
+		}
+	}
+</style>

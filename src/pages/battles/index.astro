@@ -1,0 +1,104 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import BattleCard from "../../components/site/BattleCard.astro";
+import { loadPrompts } from "../../server/pages";
+import { categoryLabel } from "../../scripts/site/format";
+
+export const prerender = false;
+
+const prompts = await loadPrompts();
+const categories = [...new Set(prompts.map((prompt) => prompt.category))].sort((a, b) =>
+	a === "classic" ? 1 : b === "classic" ? -1 : a.localeCompare(b),
+);
+const selected = Astro.url.searchParams.get("category");
+const category = selected && categories.includes(selected) ? selected : null;
+// Visual battles lead; the text classics follow.
+const shown = (category ? prompts.filter((prompt) => prompt.category === category) : prompts).toSorted(
+	(a, b) => Number(a.kind === "text") - Number(b.kind === "text"),
+);
+---
+
+<Layout
+	active="battles"
+	title="Battles — isbetter.ai"
+	description="Every recorded battle: one prompt sent to every model, with the results, their code, speed and cost."
+>
+	<main id="main" class="wrap battles">
+		<header class="battles-head">
+			<h1 class="display">Battles</h1>
+			<p class="lede">One prompt, every model. Open a battle to compare the results, read the code and see what each one cost.</p>
+		</header>
+
+		{categories.length > 1 && (
+			<nav class="segmented filters" aria-label="Category">
+				<a href="/battles" aria-current={!category ? "page" : undefined}>All</a>
+				{categories.map((option) => (
+					<a href={`/battles?category=${option}`} aria-current={option === category ? "page" : undefined}>{categoryLabel(option)}</a>
+				))}
+			</nav>
+		)}
+
+		{shown.length ? (
+			<ul class="battle-grid">
+				{shown.map((prompt) => (
+					<li><BattleCard prompt={prompt} /></li>
+				))}
+			</ul>
+		) : (
+			<div class="placeholder">
+				<p class="h3">The first battles are being recorded</p>
+				<p class="muted">Meanwhile, run your own in the playground.</p>
+				<a class="btn btn-sm" href="/playground">Open the playground</a>
+			</div>
+		)}
+	</main>
+</Layout>
+
+<script>
+	import { initGallery } from "../../scripts/site/gallery";
+
+	initGallery();
+</script>
+
+<style>
+	.battles {
+		padding-top: clamp(40px, 6vw, 72px);
+		padding-bottom: 96px;
+	}
+
+	.battles-head {
+		display: grid;
+		gap: 16px;
+		margin-bottom: 32px;
+	}
+
+	.filters {
+		margin-bottom: 24px;
+	}
+
+	.battle-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+		gap: 16px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.placeholder {
+		display: grid;
+		justify-items: start;
+		gap: 8px;
+		padding: 28px;
+		border: 1px dashed var(--line-2);
+		border-radius: var(--radius-l);
+	}
+
+	.placeholder p {
+		margin: 0;
+	}
+
+	.placeholder .btn {
+		margin-top: 8px;
+	}
+</style>

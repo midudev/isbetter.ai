@@ -1,0 +1,58 @@
+---
+import type { LeaderboardEntry } from "../../server/leaderboard";
+import { modelBrandFor } from "../../scripts/model-icons";
+import { modelIdFromKey } from "../../scripts/site/format";
+
+interface Props {
+	rows: LeaderboardEntry[];
+}
+
+// "A > B > C": the current top three, written as the comparison it is.
+const top = Astro.props.rows.filter((row) => row.rank != null).slice(0, 3);
+---
+
+{top.length > 1 && (
+	<p class="chain" aria-label={`Current top ${top.length}: ${top.map((row) => row.label).join(", then ")}`}>
+		{top.map((row, index) => {
+			const brand = modelBrandFor(modelIdFromKey(row.modelKey));
+			return (
+				<>
+					{index > 0 && <span class="chain-op pixel" aria-hidden="true">&gt;</span>}
+					<span class="chain-model">
+						{brand && <img class:list={["model-logo", brand.monochrome && "is-mono"]} src={brand.logo} alt="" />}
+						{row.label}
+					</span>
+				</>
+			);
+		})}
+	</p>
+)}
+
+<style>
+	.chain {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 16px;
+		margin: 0 0 24px;
+		font-size: clamp(1.25rem, 2.6vw, 1.75rem);
+		font-weight: 600;
+		letter-spacing: -0.035em;
+	}
+
+	.chain-model {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.chain-model .model-logo {
+		width: 1em;
+		height: 1em;
+	}
+
+	.chain-op {
+		color: var(--ink-3);
+		font-size: 1.1em;
+	}
+</style>

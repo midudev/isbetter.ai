@@ -1,0 +1,582 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import TokensChart from "../../components/site/TokensChart.astro";
+import { loadBattle } from "../../server/pages";
+import { modelBrandFor } from "../../scripts/model-icons";
+import { categoryChip, formatCost, formatDate, formatInt, formatSeconds } from "../../scripts/site/format";
+import { escapeHtml, renderAnswer } from "../../scripts/site/text";
+
+export const prerender = false;
+
+const slug = Astro.params.slug ?? "";
+const battle = await loadBattle(slug);
+if (!battle) Astro.response.status = 404;
+
+const runs = (battle?.runs ?? []).map((run, index) => ({
+	...run,
+	slot: (index % 8) + 1,
+	brand: modelBrandFor(run.modelId),
+	output: battle?.outputs.get(run.id),
+}));
+const visual = battle?.prompt.kind === "visual";
+const recordedAt = runs.length ? Math.max(...runs.map((run) => run.recordedAt)) : null;
+
+type Run = (typeof runs)[number];
+const METRICS: Array<{
+	label: string;
+	value: (run: Run) => number | null;
+	format: (value: number) => string;
+	best: string | null;
+}> = [
+	{ label: "Total time", value: (run) => run.durationMs, format: formatSeconds, best: battle?.summary.fastest ?? null },
+	{ label: "First token", value: (run) => run.ttftMs, format: formatSeconds, best: battle?.summary.quickestFirstToken ?? null },
+	{
+		label: "Speed",
+		value: (run) => run.tokensPerSec,
+		format: (value) => `${Math.round(value)} tok/s`,
+		best: battle?.summary.highestThroughput ?? null,
+	},
+	{ label: "Output tokens", value: (run) => run.completionTokens, format: formatInt, best: null },
+	{ label: "Cost", value: (run) => (run.costKnown ? run.cost : null), format: formatCost, best: battle?.summary.cheapest ?? null },
+];
+
+const series = runs
+	.filter((run) => run.output?.metrics.length)
+	.map((run) => ({ label: run.label, slot: run.slot, durationMs: run.durationMs, samples: run.output!.metrics }));
+---
+
+<Layout
+	active="battles"
+	title={battle ? `${battle.prompt.title} — isbetter.ai` : "Battle not found — isbetter.ai"}
+	description={battle ? `${battle.runs.length} AI models answered: “${battle.prompt.prompt.slice(0, 140)}”` : undefined}
+	noindex={!battle}
+>
+	<main id="main" class="wrap battle">
+		<nav class="crumbs" aria-label="Breadcrumb">
+			<a href="/battles">Battles</a>
+			<span aria-hidden="true">/</span>
+			<span aria-current="page">{battle?.prompt.title ?? "Not found"}</span>
+		</nav>
+
+		{!battle ? (
+			<div class="missing">
+				<span class="missing-glyph pixel" aria-hidden="true">?</span>
+				<h1 class="h2">This battle doesn't exist</h1>
+				<p class="muted">It may have been renamed or unpublished.</p>
+				<a class="btn btn-sm" href="/battles">See all battles</a>
+			</div>
+		) : (
+			<>
+				<header class="battle-head">
+					<h1 class="display battle-title">{battle.prompt.title}</h1>
+					<blockquote class="prompt">
+						<span class="prompt-label faint">Prompt</span>
+						<p>{battle.prompt.prompt}</p>
+					</blockquote>
+					<dl class="facts">
+						{recordedAt && <div><dt>Recorded</dt><dd class="pixel">{formatDate(recordedAt)}</dd></div>}
+						<div><dt>Models</dt><dd class="pixel">{runs.length}</dd></div>
+						<div><dt>Category</dt><dd class="pixel">{categoryChip(battle.prompt.category)}</dd></div>
+						<div><dt>Blind votes</dt><dd class="pixel">{formatInt(battle.summary.votes)}</dd></div>
+					</dl>
+				</header>
+
+				<div class="toolbar">
+					<div class="segmented" role="group" aria-label="View" data-battle-view>
+						<button type="button" aria-pressed="true" data-view="result">{visual ? "Preview" : "Answer"}</button>
+						<button type="button" aria-pressed="false" data-view="code">{visual ? "Code" : "Raw"}</button>
+					</div>
+					<a class="btn btn-sm" href={`/vote?kind=${battle.prompt.kind}`}>Vote on duels like this</a>
+				</div>
+
+				<ul class:list={["runs", !visual && "is-text"]}>
+					{runs.map((run) => (
+						<li class="run" data-run>
+							<header class="run-head">
+								<span class="run-key" style={`--series: var(--s${run.slot})`} aria-hidden="true"></span>
+								{run.brand && <img class:list={["model-logo", run.brand.monochrome && "is-mono"]} src={run.brand.logo} alt="" />}
+								<span class="run-name">{run.label}</span>
+								<span class="run-stats num">
+									<span>{formatSeconds(run.durationMs)}</span>
+									{run.tokensPerSec != null && <span>{Math.round(run.tokensPerSec)} tok/s</span>}
+									{run.costKnown && <span>{formatCost(run.cost)}</span>}
+								</span>
+								{visual && (
+									<button class="run-tool" type="button" data-restart aria-label={`Restart ${run.label} output`} title="Restart">
+										<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+											<path d="M12 7a5 5 0 1 1-1.46-3.54M12 1.5v3h-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>
+										</svg>
+									</button>
+								)}
+							</header>
+							<div class="run-body" data-run-body>
+								{!run.output ? (
+									<p class="run-missing faint">This output couldn't be loaded.</p>
+								) : !visual && (
+									<div class="run-text" set:html={renderAnswer(run.output.output)} />
+								)}
+								{run.output && <pre class="run-code" hidden><code data-title={visual ? `${run.label} output` : undefined} set:html={escapeHtml(run.output.output)} /></pre>}
+							</div>
+						</li>
+					))}
+				</ul>
+
+				<section class="compare" aria-labelledby="compare-title">
+					<h2 id="compare-title" class="h2">How they compare</h2>
+					<div class:list={["compare-grid", !series.length && "is-single"]}>
+						<div class="panel">
+							<table class="metrics">
+								<thead>
+									<tr>
+										<th scope="col"><span class="sr-only">Metric</span></th>
+										{runs.map((run) => (
+											<th scope="col">
+												<span class="metrics-model">
+													{run.brand && <img class:list={["model-logo", run.brand.monochrome && "is-mono"]} src={run.brand.logo} alt="" />}
+													<span>{run.label}</span>
+												</span>
+											</th>
+										))}
+									</tr>
+								</thead>
+								<tbody>
+									{METRICS.map((metric) => {
+										const values = runs.map(metric.value);
+										const max = Math.max(...values.map((value) => value ?? 0), 0);
+										return (
+											<tr>
+												<th scope="row">{metric.label}</th>
+												{runs.map((run, index) => {
+													const value = values[index];
+													const isBest = metric.best === run.id && runs.length > 1;
+													return (
+														<td class:list={[isBest && "is-best"]}>
+															<span class="metric-value num">
+																{value == null ? "–" : metric.format(value)}
+																{isBest && <span class="best pixel">Best</span>}
+															</span>
+															<span class="metric-bar" aria-hidden="true">
+																<span style={`width:${value == null || !max ? 0 : (value / max) * 100}%`} />
+															</span>
+														</td>
+													);
+												})}
+											</tr>
+										);
+									})}
+								</tbody>
+							</table>
+						</div>
+						<TokensChart series={series} />
+					</div>
+				</section>
+			</>
+		)}
+	</main>
+</Layout>
+
+<script>
+	import { createPreviewFrame, restartPreviewFrame } from "../../scripts/site/preview";
+
+	// Boot each preview when it scrolls near the viewport.
+	const visible = new IntersectionObserver(
+		(entries) => {
+			for (const entry of entries) {
+				if (!entry.isIntersecting) continue;
+				visible.unobserve(entry.target);
+				const source = entry.target.querySelector<HTMLElement>("code[data-title]");
+				if (source) entry.target.prepend(createPreviewFrame(source.textContent ?? "", source.dataset.title ?? "Output"));
+			}
+		},
+		{ rootMargin: "300px" },
+	);
+	document.querySelectorAll("[data-run-body]").forEach((body) => visible.observe(body));
+
+	document.querySelectorAll<HTMLButtonElement>("[data-restart]").forEach((button) => {
+		button.addEventListener("click", () => {
+			const frame = button.closest("[data-run]")?.querySelector<HTMLIFrameElement>(".preview-frame");
+			if (frame) restartPreviewFrame(frame);
+		});
+	});
+
+	document.querySelectorAll<HTMLElement>("[data-battle-view]").forEach((group) => {
+		group.addEventListener("click", (event) => {
+			const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+			if (!button) return;
+			group.querySelectorAll("button").forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+			const showCode = button.dataset.view === "code";
+			document.querySelectorAll<HTMLElement>(".run-code").forEach((code) => (code.hidden = !showCode));
+		});
+	});
+</script>
+
+<style>
+	.battle {
+		padding-top: 32px;
+		padding-bottom: 96px;
+	}
+
+	.crumbs {
+		display: flex;
+		gap: 8px;
+		min-width: 0;
+		color: var(--ink-3);
+		font-size: 14px;
+	}
+
+	.crumbs a:hover {
+		color: var(--ink);
+	}
+
+	.crumbs [aria-current] {
+		overflow: hidden;
+		color: var(--ink-2);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.missing {
+		display: grid;
+		justify-items: start;
+		gap: 12px;
+		padding-block: 64px;
+	}
+
+	.missing p {
+		margin: 0;
+	}
+
+	.missing-glyph {
+		display: grid;
+		width: 52px;
+		height: 52px;
+		place-items: center;
+		border-radius: 14px;
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+		font-size: 28px;
+		line-height: 1;
+	}
+
+	.battle-head {
+		display: grid;
+		gap: 24px;
+		padding-block: 32px 40px;
+	}
+
+	.battle-title {
+		font-size: clamp(2.25rem, 5vw, 3.5rem);
+	}
+
+	.prompt {
+		display: grid;
+		gap: 6px;
+		max-width: 52rem;
+		margin: 0;
+		padding: 16px 18px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-m);
+		background: var(--bg-1);
+	}
+
+	.prompt-label {
+		font-size: 12px;
+	}
+
+	.prompt p {
+		margin: 0;
+		font-size: 16px;
+		line-height: 1.5;
+		white-space: pre-wrap;
+	}
+
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16px 40px;
+		margin: 0;
+	}
+
+	.facts dt {
+		color: var(--ink-3);
+		font-size: 12px;
+	}
+
+	.facts dd {
+		margin: 4px 0 0;
+		font-size: 18px;
+	}
+
+	.toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 12px;
+	}
+
+	.runs {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.run {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		overflow: hidden;
+		border: 1px solid var(--line-2);
+		border-radius: var(--radius-l);
+		background: var(--bg-1);
+	}
+
+	.run-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 48px;
+		padding: 0 8px 0 14px;
+		border-bottom: 1px solid var(--line);
+	}
+
+	.run-key {
+		width: 3px;
+		height: 16px;
+		flex: none;
+		border-radius: 2px;
+		background: var(--series);
+	}
+
+	.run-name {
+		overflow: hidden;
+		font-size: 14px;
+		font-weight: 500;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.run-stats {
+		display: flex;
+		gap: 14px;
+		margin-left: auto;
+		color: var(--ink-2);
+		font-size: 13px;
+		white-space: nowrap;
+	}
+
+	.run-tool {
+		display: grid;
+		width: 30px;
+		height: 30px;
+		flex: none;
+		place-items: center;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+
+	.run-tool:hover {
+		background: var(--bg-3);
+		color: var(--ink);
+	}
+
+	.run-body {
+		position: relative;
+		height: 460px;
+		background: #fff;
+	}
+
+	.is-text .run-body {
+		height: auto;
+		min-height: 160px;
+		background: var(--bg-1);
+	}
+
+	.run-text {
+		padding: 20px 22px;
+		font-size: 16px;
+		line-height: 1.6;
+	}
+
+	.run-text :global(p),
+	.run-text :global(ul),
+	.run-text :global(ol) {
+		margin: 0 0 0.9em;
+	}
+
+	.run-text :global(pre) {
+		overflow-x: auto;
+		padding: 12px 14px;
+		border-radius: 10px;
+		background: var(--bg-2);
+		font-size: 13px;
+	}
+
+	.run-text :global(code) {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+	}
+
+	.run-missing {
+		margin: 0;
+		padding: 20px;
+		background: var(--bg-1);
+	}
+
+	.run-code {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		padding: 16px;
+		overflow: auto;
+		background: var(--bg-1);
+		color: var(--ink-2);
+		font-family: var(--font-mono);
+		font-size: 12px;
+		line-height: 1.6;
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+
+	.is-text .run-code {
+		position: static;
+	}
+
+	.is-text .run-code:not([hidden]) ~ .run-text,
+	.is-text .run-body:has(.run-code:not([hidden])) .run-text {
+		display: none;
+	}
+
+	@media (max-width: 860px) {
+		.runs {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	@media (max-width: 520px) {
+		.run-stats span:nth-child(2) {
+			display: none;
+		}
+	}
+
+	/* ------------------------------- Comparison ------------------------------ */
+	.compare {
+		margin-top: clamp(56px, 8vw, 96px);
+	}
+
+	.compare-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 16px;
+		margin-top: 24px;
+	}
+
+	.compare-grid.is-single {
+		grid-template-columns: 1fr;
+	}
+
+	@media (max-width: 1000px) {
+		.compare-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.panel {
+		min-width: 0;
+		padding: 20px;
+		overflow-x: auto;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-l);
+		background: var(--bg-1);
+	}
+
+	.metrics {
+		width: 100%;
+		min-width: 520px;
+		border-collapse: collapse;
+		font-size: 13px;
+	}
+
+	.metrics th,
+	.metrics td {
+		padding: 10px 8px;
+		border-bottom: 1px solid var(--line);
+		text-align: left;
+		vertical-align: top;
+	}
+
+	.metrics tbody tr:last-child > * {
+		border-bottom: 0;
+	}
+
+	.metrics thead th {
+		padding-top: 0;
+		color: var(--ink-2);
+		font-weight: 500;
+	}
+
+	.metrics tbody th {
+		color: var(--ink-3);
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	.metrics-model {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.metrics-model .model-logo {
+		width: 14px;
+		height: 14px;
+	}
+
+	.metric-value {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--ink-2);
+		white-space: nowrap;
+	}
+
+	.is-best .metric-value {
+		color: var(--ink);
+		font-weight: 600;
+	}
+
+	.best {
+		padding: 2px 5px 1px;
+		border-radius: 4px;
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+		font-size: 11px;
+		font-weight: 500;
+		line-height: 1.2;
+	}
+
+	.metric-bar {
+		display: block;
+		height: 4px;
+		margin-top: 8px;
+		border-radius: 2px;
+		background: var(--bg-3);
+	}
+
+	.metric-bar span {
+		display: block;
+		height: 100%;
+		border-radius: 2px;
+		background: var(--line-3);
+	}
+
+	.is-best .metric-bar span {
+		background: var(--ink);
+	}
+</style>

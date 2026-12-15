@@ -41,7 +41,7 @@ export const GET: APIRoute = () =>
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": PREVIEW_CSP,
-      "Cache-Control": "no-store",
+      "Cache-Control": "public, max-age=3600",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     },

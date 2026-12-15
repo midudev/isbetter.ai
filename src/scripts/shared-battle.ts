@@ -87,14 +87,21 @@ function parseMetric(value: unknown, index: number): MetricSample {
   };
 }
 
-function parseResult(value: unknown, index: number): SharedBattleResult {
+/**
+ * Validates one successful result. Also reused by the curated catalog to
+ * validate recorded runs (`path` only changes the error messages).
+ */
+export function parseSharedBattleResult(
+  value: unknown,
+  path = "result",
+): SharedBattleResult {
   if (!isRecord(value))
-    throw new SharedBattleValidationError(`results[${index}] must be an object`);
+    throw new SharedBattleValidationError(`${path} must be an object`);
   if (value.state !== "done")
-    throw new SharedBattleValidationError(`results[${index}] must be successful`);
+    throw new SharedBattleValidationError(`${path} must be successful`);
 
-  const id = stringField(value.id, `results[${index}].id`, 300);
-  const provider = stringField(value.provider, `results[${index}].provider`, 50);
+  const id = stringField(value.id, `${path}.id`, 300);
+  const provider = stringField(value.provider, `${path}.provider`, 50);
   const metrics = Array.isArray(value.metrics)
     ? downsampleMetricSamples(
         value.metrics.map((sample, sampleIndex) => parseMetric(sample, sampleIndex)),
@@ -104,24 +111,24 @@ function parseResult(value: unknown, index: number): SharedBattleResult {
 
   return {
     id,
-    key: stringField(value.key || `${provider}::${id}`, `results[${index}].key`, 400),
+    key: stringField(value.key || `${provider}::${id}`, `${path}.key`, 400),
     provider,
-    label: stringField(value.label, `results[${index}].label`, 200),
-    raw: stringField(value.raw, `results[${index}].raw`, 650_000),
-    code: stringField(value.code, `results[${index}].code`, 650_000),
+    label: stringField(value.label, `${path}.label`, 200),
+    raw: stringField(value.raw, `${path}.raw`, 650_000),
+    code: stringField(value.code, `${path}.code`, 650_000),
     state: "done",
-    promptTokens: numberField(value.promptTokens, `results[${index}].promptTokens`),
+    promptTokens: numberField(value.promptTokens, `${path}.promptTokens`),
     completionTokens: numberField(
       value.completionTokens,
-      `results[${index}].completionTokens`,
+      `${path}.completionTokens`,
     ),
-    totalTokens: numberField(value.totalTokens, `results[${index}].totalTokens`),
-    cost: numberField(value.cost, `results[${index}].cost`),
+    totalTokens: numberField(value.totalTokens, `${path}.totalTokens`),
+    cost: numberField(value.cost, `${path}.cost`),
     costKnown: booleanField(value.costKnown),
     usageEstimated: booleanField(value.usageEstimated),
-    durationMs: numberField(value.durationMs, `results[${index}].durationMs`),
-    ttftMs: optionalNumberField(value.ttftMs, `results[${index}].ttftMs`),
-    genMs: optionalNumberField(value.genMs, `results[${index}].genMs`),
+    durationMs: numberField(value.durationMs, `${path}.durationMs`),
+    ttftMs: optionalNumberField(value.ttftMs, `${path}.ttftMs`),
+    genMs: optionalNumberField(value.genMs, `${path}.genMs`),
     metrics,
   };
 }
@@ -159,7 +166,9 @@ export function parseSharedBattleData(value: unknown): SharedBattleData {
   if (value.results.length > MAX_SHARED_RESULTS)
     throw new SharedBattleValidationError("battle has too many results");
 
-  const results = value.results.map(parseResult);
+  const results = value.results.map((result, index) =>
+    parseSharedBattleResult(result, `results[${index}]`),
+  );
   const keys = new Set(results.map((result) => result.key));
   return {
     schemaVersion: SHARED_BATTLE_SCHEMA_VERSION,

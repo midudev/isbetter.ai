@@ -93,7 +93,6 @@ describe("result extraction", () => {
         key: "openai::gpt",
         raw: "A short summary.\n\n```html\n<!doctype html><html><body>hi</body></html>\n```",
         code: "<!doctype html><html><body>hi</body></html>",
-        codeHtml: "",
       },
       "output",
     );
@@ -110,7 +109,6 @@ describe("result extraction", () => {
         key: "openai::gpt",
         raw: "",
         code: "<!doctype html><html><body>hi</body></html>",
-        codeHtml: "",
       },
       "code",
       { editable: true },
@@ -186,7 +184,6 @@ describe("preview hardening", () => {
         key: "openai::gpt",
         raw: "",
         code: "<!doctype html><html><body>hi</body></html>",
-        codeHtml: "",
       },
       "preview",
     );
@@ -239,7 +236,6 @@ describe("preview hardening", () => {
         key: "openai::gpt",
         raw: "",
         code: "<!doctype html><html><body>hi</body></html>",
-        codeHtml: "",
       },
       "preview",
       { deferPreview: true },

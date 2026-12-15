@@ -1,71 +1,58 @@
-@import "tailwindcss";
+/* =========================================================================
+   Playground (/playground) + battle review (/battle) styles.
 
-/* ---------------------------------- Fonts --------------------------------- */
-@font-face {
-  font-family: "Geist Pixel";
-  src: url("/fonts/GeistPixel-Square.woff2") format("woff2");
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Geist Pixel Line";
-  src: url("/fonts/GeistPixel-Line.woff2") format("woff2");
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Geist Mono";
-  src: url("/fonts/GeistMono-Variable.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
+   These pages use the site Layout, which loads design.css first. design.css
+   is plain, unlayered CSS (tokens, fonts, base element rules such as `a`,
+   `button`, `img, svg`, `kbd`). Unlayered rules beat every cascade layer, so
+   if Tailwind's utilities lived in `@layer utilities` (the default), element
+   rules like `button { font: inherit }` would silently win over classes such
+   as `text-[11px]`. Theme + preflight stay layered; the arena components and
+   the utilities are emitted unlayered, utilities last, so they cascade the
+   same way they did on top of preflight before.
+   ========================================================================= */
+@layer theme, base;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
 
 /* ---------------------------------- Theme --------------------------------- */
+/* Fonts (Geist, Geist Mono, Geist Pixel) are declared in design.css. */
 @theme {
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-pixel: "Geist Pixel", "Geist Mono", monospace;
-  --font-pixel-line: "Geist Pixel Line", "Geist Mono", monospace;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
-  --font-code: Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  --font-sans: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
 
-  --color-ink: #f4f5f2;
-  --color-ink-dim: #b6bbb0;
-  --color-ink-faint: #7f867a;
-  --color-surface: #080a08;
-  --color-panel: #0e110e;
-  --color-panel-hi: #171b16;
-  --color-line: rgba(255, 255, 255, 0.1);
-  --color-line-hi: rgba(255, 255, 255, 0.2);
-  --color-accent: #d7ff3f;
+/* The arena markup (pages + HTML strings in scripts/) speaks these names;
+   they map onto the site palette from design.css. */
+:root {
+  --font-code: var(--font-mono);
+
+  --color-ink: var(--ink);
+  --color-ink-dim: var(--ink-2);
+  --color-ink-faint: var(--ink-3);
+  --color-surface: var(--bg);
+  --color-panel: var(--bg-1);
+  --color-panel-hi: var(--bg-2);
+  --color-line: var(--line);
+  --color-line-hi: var(--line-2);
+  /* Primary actions and "on" states are inverted, like .btn-primary. */
+  --color-accent: var(--invert-bg);
+  --color-accent-ink: var(--invert-ink);
+
+  /* Sticky offset below the site header (60px + hairline). Kept in sync with
+     the real header height by installStickyHeaderOffset() in scripts/lib.ts. */
+  --arena-sticky-top: 61px;
+}
+
+@media (max-width: 720px) {
+  :root {
+    /* The site header wraps its nav onto a second row. */
+    --arena-sticky-top: 85px;
+  }
 }
 
 /* --------------------------------- Globals -------------------------------- */
 @layer base {
-  html,
-  body {
-    margin: 0;
-    width: 100%;
-    min-height: 100%;
-    background: var(--color-surface);
-    color: var(--color-ink);
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-    color-scheme: dark;
-  }
-
-  ::selection {
-    background: var(--color-accent);
-    color: #000;
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 3px;
-  }
-
   /* Tabler icon defaults. Presentation attrs on a <g> inside <defs> do NOT
      inherit into <use> instances, but inherited CSS properties DO cross the
      shadow boundary — so we declare them here, on every icon <svg>. */
@@ -85,14 +72,14 @@
   /* Scrollbars */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-line-hi) transparent;
+    scrollbar-color: var(--line-2) transparent;
   }
   *::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   *::-webkit-scrollbar-thumb {
-    background: var(--color-line-hi);
+    background: var(--line-2);
     border-radius: 999px;
   }
   *::-webkit-scrollbar-track {
@@ -100,201 +87,184 @@
   }
 }
 
-@layer components {
-  .app-shell {
-    width: min(100%, 88rem);
-    min-height: 100vh;
-    margin-inline: auto;
-    padding-inline: clamp(1rem, 3vw, 2.25rem);
-  }
+/* Preflight zeroes every margin, which would pin native modal <dialog>s (the
+   site's sign-in sheet) to the top-left corner. Restore the UA centering. */
+dialog:modal {
+  margin: auto;
+}
 
-  .panel-premium {
-    border: 1px solid var(--color-line);
-    border-radius: 1rem;
-    background:
-      linear-gradient(145deg, rgba(255, 255, 255, 0.025), transparent 34%),
-      color-mix(in srgb, var(--color-panel) 92%, transparent);
-    box-shadow:
-      0 24px 70px rgba(0, 0, 0, 0.22),
-      inset 0 1px rgba(255, 255, 255, 0.025);
-    backdrop-filter: blur(18px);
-  }
+/* ------------------------------- Components ------------------------------- */
+.arena-title {
+  margin: 0;
+  font-size: clamp(2rem, 4.2vw, 3rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
 
-  .section-label {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--color-ink-faint);
-    font-family: var(--font-pixel);
-    font-size: 0.6875rem;
-    line-height: 1rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
+/* Doubled class: wins over design.css .lede whatever order the sheets load in. */
+.lede.arena-lede {
+  margin-top: 1rem;
+  max-width: 38rem;
+}
 
-  .composer-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.65rem;
-    color: var(--color-ink);
-    font-family: var(--font-pixel);
-    font-size: 0.75rem;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-  }
+.panel-premium {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--bg-1);
+}
 
-  .composer-step {
-    display: inline-grid;
-    min-width: 1.75rem;
-    height: 1.375rem;
-    place-items: center;
-    border: 1px solid rgba(215, 255, 63, 0.24);
-    border-radius: 999px;
-    background: rgba(215, 255, 63, 0.06);
-    color: var(--color-accent);
-    font-family: var(--font-pixel);
-    font-size: 0.625rem;
-    line-height: 1;
-    letter-spacing: 0.04em;
-  }
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.25rem;
+}
 
+.composer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.composer-step {
+  display: inline-grid;
+  min-width: 1.75rem;
+  height: 1.375rem;
+  place-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--ink-2);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* Keycaps take their look from design.css `kbd`; these only fit them in. */
+.key-hint {
+  flex: none;
+}
+
+/* Phone widths: no physical keyboard to hint at, and the room is needed. */
+@media (max-width: 639px) {
   .key-hint {
-    display: inline-flex;
-    min-width: 1.35rem;
-    height: 1.35rem;
-    flex: none;
-    padding-inline: 0.38rem;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 0.38rem;
-    background: var(--color-panel-hi);
-    color: var(--color-ink-dim);
-    font-family: var(--font-mono);
-    font-size: 0.625rem;
-    font-weight: 550;
-    line-height: 1;
-    box-shadow: inset 0 -1px rgba(0, 0, 0, 0.24);
-  }
-
-  .key-hint-inverse {
-    border-color: rgba(0, 0, 0, 0.16);
-    background: rgba(0, 0, 0, 0.14);
-    color: rgba(0, 0, 0, 0.66);
-    box-shadow: inset 0 -1px rgba(0, 0, 0, 0.16);
-  }
-
-  .control-surface {
-    min-height: 2.5rem;
-    border: 1px solid var(--color-line);
-    border-radius: 0.625rem;
-    background: color-mix(in srgb, var(--color-surface) 88%, transparent);
-    color: var(--color-ink-dim);
-    transition:
-      border-color 160ms ease,
-      background-color 160ms ease,
-      color 160ms ease,
-      transform 160ms ease;
-  }
-
-  .control-surface:hover {
-    border-color: var(--color-line-hi);
-    background: var(--color-panel-hi);
-    color: var(--color-ink);
-  }
-
-  .prompt-shell {
-    overflow: hidden;
-    border: 1px solid var(--color-line);
-    border-radius: 0.875rem;
-    background:
-      linear-gradient(140deg, rgba(255, 255, 255, 0.018), transparent 45%),
-      rgba(4, 6, 4, 0.58);
-    transition:
-      border-color 160ms ease,
-      box-shadow 160ms ease;
-  }
-
-  .prompt-shell:focus-within {
-    border-color: rgba(215, 255, 63, 0.52);
-    box-shadow: 0 0 0 3px rgba(215, 255, 63, 0.07);
-  }
-
-  .action-primary {
-    min-height: 2.75rem;
-    border-radius: 0.75rem;
-    background: var(--color-accent);
-    color: #070807;
-    box-shadow: 0 10px 35px -15px var(--color-accent);
-    transition:
-      box-shadow 180ms ease,
-      transform 180ms ease,
-      opacity 180ms ease;
-  }
-
-  .action-primary:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 14px 42px -13px var(--color-accent);
-  }
-
-  .action-primary:active:not(:disabled) {
-    transform: translateY(0);
-  }
-
-  .action-primary:disabled,
-  .control-surface:disabled {
-    cursor: not-allowed;
-    opacity: 0.48;
-  }
-
-  .result-toolbar {
-    position: sticky;
-    top: 0.75rem;
-    z-index: 20;
-    background: transparent;
-  }
-
-  .scroll-affordance {
-    position: relative;
-    isolation: isolate;
-  }
-
-  .scroll-affordance::after {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 2.5rem;
-    content: "";
-    pointer-events: none;
-    background: linear-gradient(90deg, transparent, var(--color-panel));
-    opacity: 0.82;
-  }
-
-  .validation-error {
-    border-color: rgba(248, 113, 113, 0.7) !important;
-    box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.1);
-  }
-
-  .result-card {
-    box-shadow:
-      0 18px 55px rgba(0, 0, 0, 0.2),
-      inset 0 1px rgba(255, 255, 255, 0.025);
-    transition:
-      border-color 180ms ease,
-      transform 180ms ease;
-  }
-
-  .result-card:hover {
-    border-color: var(--color-line-hi);
+    display: none;
   }
 }
 
-@utility no-scrollbar {
-  scrollbar-width: none;
-  &::-webkit-scrollbar {
-    display: none;
-  }
+.action-primary kbd,
+.key-hint-inverse {
+  border-color: color-mix(in srgb, var(--invert-ink) 22%, transparent);
+  background: color-mix(in srgb, var(--invert-ink) 8%, transparent);
+  color: color-mix(in srgb, var(--invert-ink) 70%, transparent);
+}
+
+.control-surface {
+  min-height: 2.5rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+  color: var(--ink-2);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 150ms var(--ease-out);
+}
+
+.control-surface:hover {
+  border-color: var(--line-3);
+  background: var(--bg-2);
+  color: var(--ink);
+}
+
+.prompt-shell {
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.prompt-shell:focus-within {
+  border-color: var(--ink-3);
+  box-shadow: 0 0 0 3px var(--glow);
+}
+
+/* The one inverted button per screen, like .btn-primary. */
+.action-primary {
+  min-height: 2.75rem;
+  border: 1px solid var(--invert-bg);
+  border-radius: var(--radius-m);
+  background: var(--invert-bg);
+  color: var(--invert-ink);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 150ms var(--ease-out),
+    opacity 150ms ease;
+}
+
+.action-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--invert-bg) 86%, var(--bg));
+}
+
+.action-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.action-primary:disabled,
+.control-surface:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.result-toolbar {
+  position: sticky;
+  top: calc(var(--arena-sticky-top) + 0.75rem);
+  z-index: 20;
+  background: transparent;
+}
+
+.scroll-affordance {
+  position: relative;
+  isolation: isolate;
+}
+
+.scroll-affordance::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2.5rem;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--bg-1));
+  opacity: 0.82;
+}
+
+.validation-error {
+  border-color: rgba(248, 113, 113, 0.7) !important;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.1);
+}
+
+.result-card {
+  transition: border-color 150ms ease;
+}
+
+.result-card:hover {
+  border-color: var(--line-2);
 }
 
 /* Streaming caret */
@@ -308,7 +278,7 @@
   height: 1em;
   margin-left: 1px;
   transform: translateY(2px);
-  background: var(--color-accent);
+  background: var(--ink);
   animation: battle-blink 1s step-end infinite;
 }
 
@@ -324,7 +294,7 @@
 
 /* ------------------------- Syntax highlighting (hljs) ------------------------- */
 .hljs {
-  color: var(--color-ink-dim);
+  color: var(--ink-2);
   background: transparent;
 }
 .hljs-comment,
@@ -366,12 +336,12 @@
 .hljs-title.function_,
 .hljs-built_in,
 .hljs-function .hljs-title {
-  color: #d8ff3e;
+  color: #62d0f0;
 }
 .hljs-property,
 .hljs-variable,
 .hljs-params {
-  color: var(--color-ink);
+  color: var(--ink);
 }
 .hljs-doctag,
 .hljs-meta {
@@ -393,9 +363,9 @@
   flex: 0 0 3rem;
   padding: 0 0.75rem 0 0.5rem;
   text-align: right;
-  color: var(--color-ink-faint);
-  background: var(--color-surface);
-  border-right: 1px solid var(--color-line);
+  color: var(--ink-3);
+  background: var(--bg);
+  border-right: 1px solid var(--line);
   user-select: none;
 }
 .code-src {
@@ -403,19 +373,9 @@
   padding: 0 1rem;
 }
 
-/* Subtle dotted grid background */
-.grid-bg {
-  background-image:
-    radial-gradient(circle at 52% -12%, rgba(215, 255, 63, 0.07), transparent 30rem),
-    linear-gradient(rgba(255, 255, 255, 0.01) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.01) 1px, transparent 1px);
-  background-size: auto, 32px 32px, 32px 32px;
-  background-attachment: fixed;
-}
-
 @media (max-width: 639px) {
   .result-toolbar {
-    top: 0.5rem;
+    top: calc(var(--arena-sticky-top) + 0.5rem);
   }
 
   .scroll-affordance::after {
@@ -423,13 +383,12 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
+
+/* Utilities last and unlayered (see the note at the top). */
+@tailwind utilities;

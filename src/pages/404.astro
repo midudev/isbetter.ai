@@ -1,0 +1,46 @@
+---
+import Layout from "../layouts/Layout.astro";
+
+export const prerender = false;
+---
+
+<Layout title="Not found — isbetter.ai" noindex>
+	<main id="main" class="wrap missing">
+		<span class="missing-glyph pixel" aria-hidden="true">?</span>
+		<h1 class="display">This page doesn't exist</h1>
+		<p class="lede">The link may be broken, or the page moved. These still work:</p>
+		<nav class="missing-links" aria-label="Suggestions">
+			<a class="btn btn-primary" href="/vote">Vote in a duel</a>
+			<a class="btn" href="/leaderboard">Leaderboard</a>
+			<a class="btn btn-ghost" href="/playground">Playground</a>
+		</nav>
+	</main>
+</Layout>
+
+<style>
+	.missing {
+		display: grid;
+		justify-items: start;
+		gap: 20px;
+		padding-block: clamp(64px, 12vw, 140px);
+	}
+
+	.missing-glyph {
+		display: grid;
+		width: 64px;
+		height: 64px;
+		place-items: center;
+		border-radius: 16px;
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+		font-size: 36px;
+		line-height: 1;
+	}
+
+	.missing-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 8px;
+	}
+</style>

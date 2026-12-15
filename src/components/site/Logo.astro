@@ -1,0 +1,96 @@
+---
+interface Props {
+	size?: number;
+	class?: string;
+}
+
+const { size = 24, class: className } = Astro.props;
+
+// 16×16 pixel grid: two outputs, the crowned one wins. Hovering the brand
+// hands the crown to the other card, one pixel at a time.
+const card = (x: number) => ({
+	solid: `M${x} 5h5v10h-5z`,
+	outline: `M${x} 5h5v1h-5zM${x} 14h5v1h-5zM${x} 6h1v8h-1zM${x + 4} 6h1v8h-1z`,
+});
+const left = card(2);
+const right = card(9);
+---
+
+<svg
+	class:list={["logo", className]}
+	width={size}
+	height={size}
+	viewBox="0 0 16 16"
+	aria-hidden="true"
+>
+	<rect class="logo-tile" width="16" height="16" rx="3.5"></rect>
+	<g class="logo-pixels" shape-rendering="crispEdges">
+		<g class="logo-crown">
+			<path d="M4 1h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM2 3h5v1h-5z"></path>
+		</g>
+		<g class="logo-card logo-card-a">
+			<path class="logo-solid" d={left.solid}></path>
+			<path class="logo-outline" d={left.outline}></path>
+		</g>
+		<g class="logo-card logo-card-b">
+			<path class="logo-solid" d={right.solid}></path>
+			<path class="logo-outline" d={right.outline}></path>
+		</g>
+	</g>
+</svg>
+
+<style>
+	.logo {
+		display: block;
+		flex: none;
+		overflow: visible;
+	}
+
+	.logo-tile {
+		fill: var(--invert-bg);
+	}
+
+	.logo-pixels {
+		fill: var(--invert-ink);
+	}
+
+	.logo-crown {
+		transition: transform 280ms steps(7, end);
+	}
+
+	.logo-solid,
+	.logo-outline {
+		transition: opacity 160ms steps(2, end) 120ms;
+	}
+
+	.logo-card-a .logo-outline,
+	.logo-card-b .logo-solid {
+		opacity: 0;
+	}
+
+	.logo-card-b .logo-outline {
+		opacity: 0.5;
+	}
+
+	:global(a:hover) > .logo .logo-crown,
+	:global(a:focus-visible) > .logo .logo-crown {
+		transform: translateX(7px);
+	}
+
+	:global(a:hover) > .logo .logo-card-a .logo-solid,
+	:global(a:focus-visible) > .logo .logo-card-a .logo-solid,
+	:global(a:hover) > .logo .logo-card-b .logo-outline,
+	:global(a:focus-visible) > .logo .logo-card-b .logo-outline {
+		opacity: 0;
+	}
+
+	:global(a:hover) > .logo .logo-card-a .logo-outline,
+	:global(a:focus-visible) > .logo .logo-card-a .logo-outline {
+		opacity: 0.5;
+	}
+
+	:global(a:hover) > .logo .logo-card-b .logo-solid,
+	:global(a:focus-visible) > .logo .logo-card-b .logo-solid {
+		opacity: 1;
+	}
+</style>

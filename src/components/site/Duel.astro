@@ -1,0 +1,1047 @@
+---
+import type { Duel } from "../../server/duels";
+import { categoryTagHTML, promptSize } from "../../scripts/site/category";
+
+interface Props {
+	variant?: "hero" | "full";
+	duel: Duel | null;
+	/** Why there is no duel (e.g. `no_duels`, `all_voted`). */
+	error?: { code: string; message: string } | null;
+	kind?: "visual" | "text" | null;
+	category?: string | null;
+}
+
+const { variant = "hero", duel, error = null, kind = null, category = null } = Astro.props;
+const initial = JSON.stringify({ duel, error }).replace(/</g, "\\u003c");
+const SIDES = [
+	{ side: "left", letter: "A", key: "ArrowLeft", glyph: "←" },
+	{ side: "right", letter: "B", key: "ArrowRight", glyph: "→" },
+] as const;
+// Filters map to the duel API: a prompt kind or a category.
+const FILTERS = [
+	{ value: "", label: "All" },
+	{ value: "kind:visual", label: "Web" },
+	{ value: "category:3d", label: "3D" },
+	{ value: "category:animation", label: "Animations" },
+	{ value: "kind:text", label: "Text" },
+];
+const filter = category ? `category:${category}` : kind ? `kind:${kind}` : "";
+const promptKind = duel?.prompt.kind ?? "visual";
+---
+
+<section
+	class="duel"
+	data-duel
+	data-variant={variant}
+	data-state={duel ? "idle" : "empty"}
+	data-filter={filter}
+	data-prompt-kind={promptKind}
+	aria-label="Blind duel"
+>
+	<script type="application/json" data-duel-initial set:html={initial} />
+
+	<div class="duel-prompt" data-size={promptSize(duel?.prompt.prompt ?? "")}>
+		<div class="duel-prompt-top">
+			<span class="tag is-strong" data-category set:html={categoryTagHTML(duel?.prompt.category ?? "")} />
+			{variant === "full" && (
+				<div class="duel-prompt-tools">
+					<span class="duel-tally faint" data-tally><span class="pixel tally-n">0</span> votes this session</span>
+					<div class="segmented" role="group" aria-label="Duel type" data-kinds>
+						{FILTERS.map((option) => (
+							<button type="button" data-filter-option={option.value} aria-pressed={filter === option.value ? "true" : "false"}>{option.label}</button>
+						))}
+					</div>
+				</div>
+			)}
+		</div>
+		<p class="duel-title" data-title>{duel?.prompt.title ?? ""}</p>
+		<p class="duel-prompt-text" data-prompt id={`prompt-${variant}`}>{duel?.prompt.prompt ?? ""}</p>
+		<button class="prompt-more" type="button" data-prompt-more aria-expanded="false" aria-controls={`prompt-${variant}`}>Show full prompt</button>
+	</div>
+
+	<div class="duel-stage">
+		{SIDES.map(({ side, letter }) => (
+			<article class="pane" data-pane={side} aria-label={`Output ${letter}`}>
+				<header class="pane-head">
+					<span class="pane-letter pixel" aria-hidden="true">{letter}</span>
+					<img class="model-logo pane-logo" alt="" data-logo hidden />
+					<span class="pane-name" data-name>Model {letter}</span>
+					<span class="pane-standing pixel" data-standing></span>
+					<div class="pane-tools">
+						<div class="segmented pane-view" data-views>
+							<button type="button" aria-pressed="true" data-view="result">Preview</button>
+							<button type="button" aria-pressed="false" data-view="code">Code</button>
+						</div>
+						<button class="pane-tool" type="button" data-restart aria-label={`Restart output ${letter}`} title="Restart">
+							<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+								<path d="M12 7a5 5 0 1 1-1.46-3.54M12 1.5v3h-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>
+							</svg>
+						</button>
+						<button class="pane-tool" type="button" data-expand aria-label={`Expand output ${letter}`} title="Expand">
+							<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+								<path d="M8.5 1.5h4v4M5.5 12.5h-4v-4M12.5 1.5 8 6M1.5 12.5 6 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>
+							</svg>
+						</button>
+					</div>
+				</header>
+				<div class="pane-body" data-body>
+					<pre class="pane-code" data-code hidden><code></code></pre>
+				</div>
+			</article>
+		))}
+
+		<div class="seam" aria-hidden="true"></div>
+
+		<div class="duel-empty" data-empty hidden>
+			<span class="empty-glyph pixel" aria-hidden="true">?</span>
+			<p class="h3" data-empty-title>No duels yet</p>
+			<p class="muted" data-empty-body>New duels show up as soon as outputs are recorded.</p>
+			<div class="empty-actions">
+				<a class="btn btn-sm" href="/leaderboard">See the leaderboard</a>
+				<a class="btn btn-sm btn-ghost" href="/battles">Browse battles</a>
+			</div>
+		</div>
+	</div>
+
+	<div class="duel-controls" data-controls>
+		{SIDES.map(({ side, letter, key, glyph }) => (
+			<button class="btn vote-btn" type="button" data-vote={side}>
+				{side === "left" && <kbd data-key={key}>{glyph}</kbd>}
+				<span>{letter} is better</span>
+				{side === "right" && <kbd data-key={key}>{glyph}</kbd>}
+			</button>
+		)).flatMap((button, index) =>
+			index === 0 ? [button, <p class="duel-hint">Judge the result, not the brand.<br />Names appear after you vote.</p>] : [button],
+		)}
+	</div>
+
+	<div class="duel-result" data-result hidden>
+		<div class="versus" aria-hidden="true">
+			{SIDES.map(({ side, letter }) => (
+				<div class="vs-side" data-vs={side}>
+					<span class="vs-pct pixel" data-vs-pct>50%</span>
+					<span class="vs-model">
+						<span class="vs-letter pixel">{letter}</span>
+						<img class="model-logo" alt="" data-vs-logo hidden />
+						<span class="vs-name" data-vs-name></span>
+					</span>
+					<span class="vs-flags">
+						<span class="vs-flag vs-flag-lead pixel">Leads</span>
+						<span class="vs-flag vs-flag-pick pixel">Your pick</span>
+					</span>
+				</div>
+			))}
+			<div class="vs-bar">
+				<span class="vs-fill" data-vs-fill="left"></span>
+				<span class="vs-fill" data-vs-fill="right"></span>
+			</div>
+		</div>
+		<div class="result-foot">
+			<p class="agree-text" data-agree-text></p>
+			<div class="duel-result-actions">
+				<a class="btn btn-ghost btn-sm" href="/battles" data-battle-link>See every model's output</a>
+				<button class="btn btn-primary" type="button" data-next>
+					<span>Next duel</span>
+					<kbd data-key="Enter">↵</kbd>
+				</button>
+			</div>
+		</div>
+	</div>
+</section>
+
+<script>
+	import { initDuel } from "../../scripts/site/duel";
+
+	document.querySelectorAll<HTMLElement>("[data-duel]").forEach(initDuel);
+</script>
+
+<style>
+	/*
+	 * Few boxes: the prompt is a headline, text answers sit in open columns,
+	 * and only web outputs get a frame (they are pages). A hairline seam splits
+	 * A from B.
+	 */
+	.duel {
+		--pane-h: clamp(380px, 46vw, 600px);
+		--seam-gap: 56px;
+		position: relative;
+	}
+
+	.duel[data-variant="full"] {
+		display: flex;
+		flex-direction: column;
+		height: calc(100svh - 61px);
+		min-height: 560px;
+		padding-block: 24px 16px;
+	}
+
+	/* -------------------------------- Prompt -------------------------------- */
+	.duel-prompt {
+		display: grid;
+		gap: 16px;
+		margin-bottom: 32px;
+	}
+
+	.duel[data-variant="full"] .duel-prompt {
+		margin-bottom: 24px;
+	}
+
+	.duel-prompt-top {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		min-height: 32px;
+	}
+
+	.duel-prompt-tools {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		margin-left: auto;
+	}
+
+	.duel-tally {
+		font-size: 13px;
+		white-space: nowrap;
+	}
+
+	.duel-tally :global(.tally-n) {
+		color: var(--ink);
+	}
+
+	.duel-prompt-text {
+		margin: 0;
+		max-width: 72ch;
+		color: var(--ink-2);
+		font-size: 15px;
+		line-height: 1.55;
+		text-wrap: pretty;
+	}
+
+	/* Short prompts are the question itself: set them as a headline. */
+	.duel-prompt[data-size="short"] .duel-prompt-text {
+		max-width: 26ch;
+		color: var(--ink);
+		font-size: clamp(26px, 3.6vw, 44px);
+		font-weight: 600;
+		line-height: 1.08;
+		letter-spacing: -0.04em;
+		text-wrap: balance;
+	}
+
+	/* Long prompts are instructions: the title leads, the brief folds to two lines. */
+	.duel-title {
+		margin: 0;
+		font-size: clamp(24px, 3vw, 36px);
+		font-weight: 600;
+		line-height: 1.1;
+		letter-spacing: -0.04em;
+		text-wrap: balance;
+	}
+
+	.duel-prompt[data-size="short"] .duel-title,
+	.duel-prompt[data-size="short"] .prompt-more {
+		display: none;
+	}
+
+	.duel-prompt[data-size="long"] .duel-prompt-text:not(.is-open) {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+	}
+
+	.prompt-more {
+		justify-self: start;
+		margin-top: -8px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--ink);
+		font-size: 13px;
+		font-weight: 500;
+		text-decoration: underline;
+		text-decoration-color: var(--line-3);
+		text-underline-offset: 4px;
+		cursor: pointer;
+	}
+
+	.prompt-more:hover {
+		text-decoration-color: var(--ink);
+	}
+
+	/* -------------------------------- Stage --------------------------------- */
+	.duel-stage {
+		position: relative;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		column-gap: var(--seam-gap);
+	}
+
+	.duel[data-variant="full"] .duel-stage {
+		flex: 1;
+		min-height: 0;
+	}
+
+	.pane {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.pane-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 36px;
+		margin-bottom: 10px;
+	}
+
+	.pane-letter {
+		display: grid;
+		width: 24px;
+		height: 24px;
+		flex: none;
+		place-items: center;
+		border: 1px solid var(--line-2);
+		border-radius: 6px;
+		color: var(--ink-2);
+		font-size: 13px;
+		line-height: 1;
+		transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+	}
+
+	.pane-name {
+		overflow: hidden;
+		color: var(--ink-2);
+		font-size: 14px;
+		font-weight: 500;
+		letter-spacing: -0.01em;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.pane-name.is-decoding {
+		font-family: var(--font-pixel);
+		letter-spacing: 0;
+	}
+
+	.pane-logo {
+		animation: logo-in 420ms var(--ease-out) both;
+	}
+
+	@keyframes logo-in {
+		from {
+			opacity: 0;
+			transform: scale(0.4) rotate(-20deg);
+		}
+	}
+
+	.pane-standing {
+		font-size: 14px;
+		opacity: 0;
+		transform: translateY(4px);
+		transition: opacity 300ms ease 500ms, transform 300ms var(--ease-out) 500ms;
+	}
+
+	.pane-standing.is-up {
+		color: var(--ink);
+	}
+
+	.pane-standing.is-down {
+		color: var(--ink-3);
+	}
+
+	.duel[data-state="revealed"] .pane-standing {
+		opacity: 1;
+		transform: none;
+	}
+
+	.pane-tools {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin-left: auto;
+		color: var(--ink-3);
+	}
+
+	.pane-view {
+		padding: 2px;
+		border-color: transparent;
+		background: transparent;
+	}
+
+	.pane-view button {
+		height: 26px;
+		padding: 0 10px;
+		font-size: 12px;
+	}
+
+	.pane-tool {
+		display: grid;
+		width: 30px;
+		height: 30px;
+		place-items: center;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+
+	.pane-tool:hover {
+		background: var(--bg-2);
+		color: var(--ink);
+	}
+
+	.duel[data-prompt-kind="text"] [data-restart] {
+		display: none;
+	}
+
+	.pane-body {
+		position: relative;
+		height: var(--pane-h);
+		transition: opacity 500ms ease 300ms, box-shadow 240ms ease, border-color 240ms ease;
+	}
+
+	.duel[data-variant="full"] .pane-body {
+		flex: 1;
+		height: auto;
+		min-height: 0;
+	}
+
+	/* Web outputs are pages: they get the only frame on the stage. */
+	.duel[data-prompt-kind="visual"] .pane-body {
+		overflow: hidden;
+		border: 1px solid var(--line-2);
+		border-radius: var(--radius-l);
+		background: #fff;
+	}
+
+	.duel[data-prompt-kind="text"] .pane-body {
+		height: auto;
+		min-height: 220px;
+	}
+
+	.duel[data-variant="full"][data-prompt-kind="text"] .pane-body {
+		overflow: auto;
+	}
+
+	.pane-body :global(.preview-frame) {
+		display: block;
+		width: 100%;
+		height: 100%;
+		border: 0;
+	}
+
+	.pane-body :global(.pane-text) {
+		padding-top: 6px;
+		font-size: clamp(18px, 1.8vw, 23px);
+		line-height: 1.55;
+		letter-spacing: -0.012em;
+		text-wrap: pretty;
+	}
+
+	.pane-body :global(.pane-text p) {
+		max-width: 36em;
+		margin: 0 0 0.9em;
+	}
+
+	.pane-body :global(.pane-text strong) {
+		font-weight: 650;
+	}
+
+	.pane-body :global(.pane-text ul),
+	.pane-body :global(.pane-text ol) {
+		max-width: 36em;
+		margin: 0 0 0.9em;
+		padding-left: 1.2em;
+	}
+
+	.pane-body :global(.pane-text pre) {
+		overflow-x: auto;
+		padding: 12px 14px;
+		border-radius: 10px;
+		background: var(--bg-2);
+		font-family: var(--font-mono);
+		font-size: 0.7em;
+		line-height: 1.6;
+	}
+
+	.pane-body :global(.pane-text code) {
+		font-family: var(--font-mono);
+		font-size: 0.85em;
+	}
+
+	.pane-code {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		padding: 16px;
+		overflow: auto;
+		background: var(--bg-1);
+		color: var(--ink-2);
+		font-family: var(--font-mono);
+		font-size: 12px;
+		line-height: 1.6;
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+
+	.duel[data-prompt-kind="text"] .pane-code {
+		position: static;
+		border-radius: var(--radius-m);
+		font-size: 13px;
+	}
+
+	.duel[data-prompt-kind="text"] .pane-code:not([hidden]) ~ :global(.pane-text),
+	.duel[data-prompt-kind="text"] .pane-body:has(.pane-code:not([hidden])) :global(.pane-text) {
+		display: none;
+	}
+
+	/* Expanded pane takes over the viewport; Esc closes it. */
+	.pane.is-expanded {
+		position: fixed;
+		inset: 12px;
+		z-index: 80;
+		padding: 12px 16px 16px;
+		border: 1px solid var(--line-2);
+		border-radius: 18px;
+		background: var(--bg);
+		box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 70%, transparent);
+	}
+
+	.pane.is-expanded .pane-body {
+		flex: 1;
+		height: auto;
+		overflow: auto;
+	}
+
+	/* --------------------------------- Seam --------------------------------- */
+	.seam {
+		position: absolute;
+		top: 46px;
+		bottom: 0;
+		left: 50%;
+		z-index: 5;
+		display: grid;
+		place-items: center;
+		width: 0;
+		pointer-events: none;
+	}
+
+	.seam::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: -0.5px;
+		width: 1px;
+		background: linear-gradient(transparent, var(--line-2) 12%, var(--line-2) 88%, transparent);
+	}
+
+	/* Leaning and winning: the letter badge carries the state for both kinds. */
+	.duel[data-lean="left"] [data-pane="left"] .pane-letter,
+	.duel[data-lean="right"] [data-pane="right"] .pane-letter {
+		border-color: var(--ink);
+		color: var(--ink);
+	}
+
+	.duel[data-prompt-kind="visual"][data-lean="left"] [data-pane="left"] .pane-body,
+	.duel[data-prompt-kind="visual"][data-lean="right"] [data-pane="right"] .pane-body {
+		border-color: var(--line-3);
+	}
+
+	.duel[data-state="revealed"] .pane.is-winner .pane-letter {
+		border-color: var(--invert-bg);
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+	}
+
+	.duel[data-state="revealed"] .pane-name {
+		color: var(--ink);
+	}
+
+	.duel[data-state="revealed"][data-prompt-kind="visual"] .pane.is-winner .pane-body {
+		border-color: var(--ink);
+		box-shadow: 0 0 0 1px var(--ink);
+	}
+
+	.duel[data-state="revealed"] .pane.is-loser .pane-body {
+		opacity: 0.45;
+	}
+
+	/* ------------------------------- Controls ------------------------------- */
+	/* One compact dock, centred: it floats over the outputs without hiding them. */
+	.duel-controls {
+		position: sticky;
+		bottom: 20px;
+		z-index: 6;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: fit-content;
+		max-width: 100%;
+		margin: 20px auto 0;
+		padding: 5px;
+		border: 1px solid var(--line-2);
+		border-radius: 16px;
+		background: color-mix(in srgb, var(--bg-1) 86%, transparent);
+		backdrop-filter: blur(16px) saturate(1.4);
+		box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.75);
+	}
+
+	.vote-btn {
+		height: 44px;
+		min-width: 168px;
+		padding: 0 14px;
+		border-color: transparent;
+		border-radius: 11px;
+		background: var(--bg-2);
+		font-size: 15px;
+	}
+
+	.vote-btn:hover,
+	.vote-btn:focus-visible,
+	.vote-btn.is-active {
+		border-color: var(--invert-bg);
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+	}
+
+	.vote-btn:hover kbd,
+	.vote-btn:focus-visible kbd,
+	.vote-btn.is-active kbd {
+		border-color: color-mix(in srgb, var(--invert-ink) 22%, transparent);
+		background: transparent;
+		color: var(--invert-ink);
+	}
+
+	.duel-hint {
+		margin: 0;
+		padding: 0 18px;
+		color: var(--ink-3);
+		font-size: 13px;
+		line-height: 1.3;
+		text-align: center;
+		white-space: nowrap;
+	}
+
+	.duel[data-variant="full"] .duel-controls {
+		position: static;
+		box-shadow: none;
+	}
+
+	.duel[data-state="revealed"] .duel-controls,
+	.duel[data-state="empty"] .duel-controls {
+		display: none;
+	}
+
+	.duel[data-state="loading"] .vote-btn {
+		pointer-events: none;
+		opacity: 0.4;
+	}
+
+	/* -------------------------------- Result -------------------------------- */
+	/* Head to head: A on the left, B on the right, like the panes above. */
+	.duel-result {
+		position: sticky;
+		bottom: 16px;
+		z-index: 6;
+		display: grid;
+		gap: 14px;
+		margin-top: 20px;
+		padding: 16px 16px 12px 20px;
+		border: 1px solid var(--line-2);
+		border-radius: 18px;
+		background: color-mix(in srgb, var(--bg-1) 90%, transparent);
+		backdrop-filter: blur(16px) saturate(1.4);
+		box-shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.7);
+	}
+
+	.duel[data-variant="full"] .duel-result {
+		position: static;
+	}
+
+	.duel-result[hidden] {
+		display: none;
+	}
+
+	.versus {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 20px;
+	}
+
+	/* Each side: big percentage on the outer edge, model and flags inside. */
+	.vs-side {
+		display: grid;
+		grid-template-columns: auto auto;
+		grid-template-rows: auto auto;
+		align-items: center;
+		gap: 4px 12px;
+		min-width: 0;
+	}
+
+	.vs-side[data-vs="left"] {
+		grid-column: 1;
+		grid-row: 1;
+		grid-template-areas: "pct model" "pct flags";
+		justify-items: start;
+	}
+
+	.vs-side[data-vs="right"] {
+		grid-column: 3;
+		grid-row: 1;
+		grid-template-areas: "model pct" "flags pct";
+		justify-items: end;
+	}
+
+	.vs-pct {
+		grid-area: pct;
+		color: var(--ink-3);
+		font-size: 36px;
+		line-height: 1;
+		letter-spacing: -0.02em;
+		transition: color 300ms ease;
+	}
+
+	.vs-model {
+		grid-area: model;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		color: var(--ink-2);
+		font-size: 14px;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	.vs-side[data-vs="right"] .vs-model {
+		flex-direction: row-reverse;
+	}
+
+	.vs-letter {
+		display: grid;
+		width: 18px;
+		height: 18px;
+		place-items: center;
+		border: 1px solid var(--line-2);
+		border-radius: 5px;
+		color: var(--ink-3);
+		font-size: 11px;
+		line-height: 1;
+	}
+
+	.vs-model .model-logo {
+		width: 16px;
+		height: 16px;
+	}
+
+	.vs-name {
+		overflow: hidden;
+		max-width: 22ch;
+		text-overflow: ellipsis;
+	}
+
+	.vs-flags {
+		grid-area: flags;
+		display: flex;
+		gap: 4px;
+		min-height: 18px;
+	}
+
+	.vs-flag {
+		display: none;
+		padding: 2px 6px;
+		border-radius: 4px;
+		background: var(--bg-3);
+		color: var(--ink-2);
+		font-size: 11px;
+		line-height: 1.3;
+	}
+
+	.vs-side.is-pick .vs-flag-pick,
+	.vs-side.is-leading .vs-flag-lead {
+		display: inline-block;
+	}
+
+	.vs-flag-lead {
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+	}
+
+	/* The side ahead lights up: number, name and its half of the bar. */
+	.vs-side.is-leading .vs-pct,
+	.vs-side.is-leading .vs-model {
+		color: var(--ink);
+	}
+
+	.vs-side.is-leading .vs-letter {
+		border-color: var(--invert-bg);
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+	}
+
+	.vs-bar {
+		grid-column: 2;
+		grid-row: 1;
+		display: flex;
+		gap: 3px;
+		height: 10px;
+	}
+
+	.vs-fill {
+		flex: 1 0 0;
+		height: 100%;
+		background: var(--line-2);
+		transition: flex-grow 900ms var(--ease-out), background-color 300ms ease;
+	}
+
+	.vs-fill[data-vs-fill="left"] {
+		border-radius: 5px 2px 2px 5px;
+	}
+
+	.vs-fill[data-vs-fill="right"] {
+		border-radius: 2px 5px 5px 2px;
+	}
+
+	.vs-fill.is-leading {
+		background: var(--ink);
+	}
+
+	.result-foot {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		padding-top: 12px;
+		border-top: 1px solid var(--line);
+	}
+
+	.agree-text {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		color: var(--ink-2);
+		font-size: 14px;
+	}
+
+	.agree-text :global(strong) {
+		color: var(--ink);
+		font-weight: 600;
+	}
+
+	.duel-result-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex: none;
+	}
+
+	/* --------------------------- Loading and empty --------------------------- */
+	.duel[data-state="loading"] .pane-body::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius-l);
+		background: linear-gradient(100deg, transparent 30%, var(--glow) 50%, transparent 70%) var(--bg-1);
+		background-size: 300% 100%;
+		animation: shimmer 1.4s linear infinite;
+	}
+
+	@keyframes shimmer {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: -50% 0;
+		}
+	}
+
+	.duel[data-state="loading"] .duel-prompt-text,
+	.duel[data-state="loading"] .duel-title {
+		color: var(--ink-3);
+	}
+
+	.duel-empty {
+		position: absolute;
+		inset: 0;
+		z-index: 7;
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 10px;
+		padding: 24px;
+		border: 1px dashed var(--line-2);
+		border-radius: var(--radius-l);
+		background: var(--bg);
+		text-align: center;
+	}
+
+	.duel-empty p {
+		margin: 0;
+		max-width: 26rem;
+	}
+
+	.empty-glyph {
+		display: grid;
+		width: 52px;
+		height: 52px;
+		margin-bottom: 6px;
+		place-items: center;
+		border-radius: 14px;
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+		font-size: 28px;
+		line-height: 1;
+	}
+
+	.empty-actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 10px;
+	}
+
+	.duel[data-state="empty"] .seam,
+	.duel[data-state="empty"] .duel-prompt {
+		visibility: hidden;
+	}
+
+	/* -------------------------------- Mobile -------------------------------- */
+	@media (max-width: 820px) {
+		.duel {
+			--pane-h: 420px;
+		}
+
+		.duel[data-variant="full"] {
+			height: auto;
+		}
+
+		.duel[data-variant="full"] .pane-body {
+			height: 62svh;
+			flex: none;
+		}
+
+		.duel[data-variant="full"][data-prompt-kind="text"] .pane-body {
+			height: auto;
+		}
+
+		.duel-stage {
+			grid-template-columns: 1fr;
+			row-gap: var(--seam-gap);
+		}
+
+		/* Stacked: the seam turns horizontal. */
+		.seam {
+			top: 50%;
+			right: 0;
+			bottom: auto;
+			left: 0;
+			width: auto;
+			height: 0;
+		}
+
+		.seam::before {
+			top: -0.5px;
+			right: 0;
+			bottom: auto;
+			left: 0;
+			width: auto;
+			height: 1px;
+			background: linear-gradient(90deg, transparent, var(--line-2) 12%, var(--line-2) 88%, transparent);
+		}
+
+		.duel-prompt-top {
+			flex-wrap: wrap;
+		}
+
+		.duel-prompt-tools {
+			width: 100%;
+			margin-left: 0;
+			justify-content: space-between;
+		}
+
+		.duel-hint {
+			display: none;
+		}
+
+		.duel-controls,
+		.duel[data-variant="full"] .duel-controls {
+			position: sticky;
+			bottom: 12px;
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			width: 100%;
+			box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.75);
+		}
+
+		.vote-btn {
+			min-width: 0;
+			width: 100%;
+		}
+
+		.duel[data-state="revealed"] .duel-controls,
+		.duel[data-state="empty"] .duel-controls {
+			display: none;
+		}
+
+		.versus {
+			grid-template-columns: 1fr 1fr;
+			gap: 12px;
+		}
+
+		/* Stacked sides: percentage, then model, then flags. */
+		.vs-side[data-vs="left"],
+		.vs-side[data-vs="right"] {
+			grid-template-columns: auto;
+			grid-template-areas: "pct" "model" "flags";
+		}
+
+		.vs-side[data-vs="right"] {
+			grid-column: 2;
+		}
+
+		.vs-letter {
+			display: none;
+		}
+
+		.vs-bar {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
+
+		.vs-pct {
+			font-size: 28px;
+		}
+
+		.vs-name {
+			max-width: 12ch;
+		}
+
+		.result-foot {
+			flex-direction: column;
+			align-items: stretch;
+		}
+
+		.duel-result-actions {
+			justify-content: space-between;
+		}
+
+		.pane-view {
+			display: none;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.duel-tally {
+			display: none;
+		}
+
+		.vote-btn kbd {
+			display: none;
+		}
+	}
+</style>

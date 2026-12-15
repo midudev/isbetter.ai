@@ -1,0 +1,308 @@
+---
+import type { LeaderboardEntry } from "../../server/leaderboard";
+import { modelBrandFor } from "../../scripts/model-icons";
+import { formatCost, formatInt, modelIdFromKey } from "../../scripts/site/format";
+
+interface Props {
+	rows: LeaderboardEntry[];
+	compact?: boolean;
+}
+
+const { rows, compact = false } = Astro.props;
+
+// One shared axis for every interval so rows compare at a glance.
+const lows = rows.map((row) => row.ci.low);
+const highs = rows.map((row) => row.ci.high);
+const min = Math.floor((Math.min(...lows) - 20) / 50) * 50;
+const max = Math.ceil((Math.max(...highs) + 20) / 50) * 50;
+const span = Math.max(1, max - min);
+const step = span > 500 ? 200 : span > 250 ? 100 : 50;
+const position = (value: number) => `${(((value - min) / span) * 100).toFixed(2)}%`;
+const ticks = Array.from({ length: Math.floor(span / step) + 1 }, (_, index) => min + index * step).filter(
+	(tick) => tick > min && tick < max,
+);
+const brandOf = (row: LeaderboardEntry) => modelBrandFor(modelIdFromKey(row.modelKey));
+---
+
+<div class:list={["rank-wrap", compact && "is-compact"]}>
+	<table class="rank">
+		<thead>
+			<tr>
+				<th scope="col" class="c-rank">Rank</th>
+				<th scope="col" class="c-model">Model</th>
+				<th scope="col" class="c-plot">
+					<span class="sr-only">Score with 95% confidence interval</span>
+					<span class="axis" aria-hidden="true">
+						{ticks.map((tick) => <span class="axis-tick num" style={`left:${position(tick)}`}>{tick}</span>)}
+					</span>
+				</th>
+				<th scope="col" class="c-num">Score</th>
+				{!compact && (
+					<>
+						<th scope="col" class="c-num c-extra">Win rate</th>
+						<th scope="col" class="c-num c-extra">Votes</th>
+						<th scope="col" class="c-num c-extra">Speed</th>
+						<th scope="col" class="c-num c-extra">Cost per run</th>
+					</>
+				)}
+			</tr>
+		</thead>
+		<tbody>
+			{rows.map((row) => {
+				const brand = brandOf(row);
+				const score = Math.round(row.rating);
+				const low = Math.round(row.ci.low);
+				const high = Math.round(row.ci.high);
+				return (
+					<tr class:list={[row.provisional && "is-provisional"]}>
+						<td class="c-rank pixel">{row.rank ?? "–"}</td>
+						<td class="c-model">
+							<span class="model-cell">
+								{brand ? (
+									<img class:list={["model-logo", brand.monochrome && "is-mono"]} src={brand.logo} alt="" />
+								) : (
+									<span class="model-logo model-logo-empty" aria-hidden="true" />
+								)}
+								<span>
+									<span class="model-name">{row.label}</span>
+									{row.provisional && <span class="chip chip-xs" title="Needs 20 votes to get a rank">Provisional</span>}
+								</span>
+							</span>
+						</td>
+						<td class="c-plot">
+							<span class="plot" tabindex="0" aria-label={`${row.label}: ${score}, 95% interval ${low} to ${high}`}>
+								{ticks.map((tick) => <span class="plot-grid" style={`left:${position(tick)}`} />)}
+								<span class="plot-ci" style={`left:${position(row.ci.low)};right:calc(100% - ${position(row.ci.high)})`} />
+								<span class="plot-dot" style={`left:${position(row.rating)}`} />
+								<span class="plot-tip num" style={`left:${position(row.rating)}`}>
+									{score} <span class="faint">({low}–{high})</span>
+								</span>
+							</span>
+						</td>
+						<td class="c-num pixel score">{score}</td>
+						{!compact && (
+							<>
+								<td class="c-num c-extra num">{Math.round(row.winRate * 100)}%</td>
+								<td class="c-num c-extra num">{formatInt(row.votes)}</td>
+								<td class="c-num c-extra num">
+									{row.objective.avgTokensPerSec == null ? "–" : `${Math.round(row.objective.avgTokensPerSec)} tok/s`}
+								</td>
+								<td class="c-num c-extra num">{formatCost(row.objective.avgCost)}</td>
+							</>
+						)}
+					</tr>
+				);
+			})}
+		</tbody>
+	</table>
+</div>
+
+<style>
+	.rank-wrap {
+		overflow-x: auto;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-l);
+		background: var(--bg-1);
+	}
+
+	.rank {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 14px;
+	}
+
+	th {
+		height: 40px;
+		padding: 0 16px;
+		border-bottom: 1px solid var(--line);
+		color: var(--ink-3);
+		font-size: 12px;
+		font-weight: 500;
+		text-align: left;
+		white-space: nowrap;
+	}
+
+	td {
+		height: 56px;
+		padding: 0 16px;
+		border-bottom: 1px solid var(--line);
+		white-space: nowrap;
+	}
+
+	tbody tr:last-child td {
+		border-bottom: 0;
+	}
+
+	tbody tr {
+		transition: background-color 120ms ease;
+	}
+
+	tbody tr:hover {
+		background: var(--bg-2);
+	}
+
+	.c-rank {
+		width: 56px;
+		color: var(--ink-3);
+	}
+
+	td.c-rank {
+		font-size: 15px;
+	}
+
+	.c-num {
+		text-align: right;
+	}
+
+	.score {
+		font-size: 16px;
+	}
+
+	.c-extra {
+		color: var(--ink-2);
+	}
+
+	.model-cell {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.model-logo-empty {
+		border-radius: 50%;
+		background: var(--bg-3);
+	}
+
+	.model-name {
+		font-weight: 500;
+		letter-spacing: -0.01em;
+	}
+
+	.chip-xs {
+		height: 20px;
+		margin-left: 8px;
+		padding: 0 7px;
+		font-size: 11px;
+	}
+
+	.c-plot {
+		width: 38%;
+		min-width: 200px;
+	}
+
+	.axis {
+		position: relative;
+		display: block;
+		height: 16px;
+	}
+
+	.axis-tick {
+		position: absolute;
+		top: 0;
+		font-size: 11px;
+		transform: translateX(-50%);
+	}
+
+	.plot {
+		position: relative;
+		display: block;
+		height: 24px;
+		outline-offset: 4px;
+	}
+
+	.plot-grid {
+		position: absolute;
+		top: -16px;
+		bottom: -16px;
+		width: 1px;
+		background: var(--line);
+	}
+
+	.plot-ci {
+		position: absolute;
+		top: 50%;
+		height: 4px;
+		border-radius: 2px;
+		background: var(--line-3);
+		transform: translateY(-50%);
+	}
+
+	.plot-dot {
+		position: absolute;
+		top: 50%;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--ink);
+		box-shadow: 0 0 0 2px var(--bg-1);
+		transform: translate(-50%, -50%);
+	}
+
+	tbody tr:hover .plot-dot {
+		box-shadow: 0 0 0 2px var(--bg-2);
+	}
+
+	.is-provisional .plot-ci {
+		opacity: 0.5;
+	}
+
+	.is-provisional .plot-dot {
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 2px var(--ink-2);
+	}
+
+	.is-provisional .model-name,
+	.is-provisional .score {
+		color: var(--ink-2);
+	}
+
+	.plot-tip {
+		position: absolute;
+		bottom: calc(100% + 4px);
+		z-index: 2;
+		padding: 4px 8px;
+		border: 1px solid var(--line-2);
+		border-radius: 6px;
+		background: var(--bg);
+		font-size: 12px;
+		opacity: 0;
+		pointer-events: none;
+		transform: translate(-50%, 4px);
+		transition: opacity 120ms ease, transform 120ms ease;
+	}
+
+	.plot:hover .plot-tip,
+	.plot:focus-visible .plot-tip {
+		opacity: 1;
+		transform: translate(-50%, 0);
+	}
+
+	@media (max-width: 860px) {
+		.c-extra {
+			display: none;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.c-plot {
+			display: none;
+		}
+
+		th,
+		td {
+			padding: 0 10px;
+		}
+
+		.c-rank {
+			width: 32px;
+		}
+
+		.c-plot {
+			min-width: 120px;
+		}
+
+		.chip-xs {
+			display: none;
+		}
+	}
+</style>

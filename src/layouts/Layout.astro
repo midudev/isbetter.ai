@@ -1,17 +1,50 @@
 ---
-import "../styles/global.css";
-import IconSprite from "../components/IconSprite.astro";
+import "../styles/design.css";
+import { env } from "cloudflare:workers";
+import SignInSheet from "../components/site/SignInSheet.astro";
+import Logo from "../components/site/Logo.astro";
+import type { SessionUser } from "../server/auth";
+import { currentUser } from "../server/pages";
+
+interface Props {
+	title?: string;
+	description?: string;
+	active?: "home" | "vote" | "leaderboard" | "battles" | "playground";
+	/** No footer: full-height app screens. */
+	bare?: boolean;
+	/** Screens that only exist in dark (the playground). */
+	forceDark?: boolean;
+	noindex?: boolean;
+}
+
+const {
+	title = "isbetter.ai — Which AI model is better?",
+	description = "Blind duels between AI models. Two models get the same prompt, you pick the better result, and the leaderboard ranks them by your votes.",
+	active,
+	bare = false,
+	forceDark = false,
+	noindex = false,
+} = Astro.props;
+
+let user: SessionUser | null = null;
+if (!Astro.isPrerendered) {
+	user = await currentUser(Astro.request);
+}
+
+const signIn = {
+	google: Boolean(env.GOOGLE_CLIENT_ID),
+	dev: import.meta.env.DEV,
+};
+
+const NAV = [
+	{ id: "vote", label: "Vote", href: "/vote" },
+	{ id: "leaderboard", label: "Leaderboard", href: "/leaderboard" },
+	{ id: "battles", label: "Battles", href: "/battles" },
+	{ id: "playground", label: "Playground", href: "/playground" },
+] as const;
 
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
-const title = "Compare AI Models Side by Side — isbetter.ai";
-const description =
-	"Compare AI models side by side using the same prompt. Evaluate outputs, generated code, live previews, speed, tokens and cost.";
-const socialTitle = "Compare AI Models Side by Side";
-const socialDescription =
-	"Run the same prompt across multiple AI models and compare output quality, code, speed, tokens and cost.";
 const socialImage = new URL("/og-image.png", Astro.site);
-const socialImageAlt =
-	"isbetter.ai comparing GPT, Claude and Gemini results side by side";
 const structuredData = {
 	"@context": "https://schema.org",
 	"@type": "WebApplication",
@@ -22,51 +55,411 @@ const structuredData = {
 	operatingSystem: "Any",
 	image: socialImage.toString(),
 };
+const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
 ---
 
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme={forceDark ? "dark" : undefined} data-force-theme={forceDark ? "" : undefined}>
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="theme-color" content="#080a08" />
+		<meta name="theme-color" content="#000000" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" sizes="48x48" />
 		<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 		<link rel="manifest" href="/site.webmanifest" />
 		<link rel="canonical" href={canonicalUrl} />
+		<link rel="preload" href="/fonts/Geist-Variable-latin.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="/fonts/GeistPixel-Square-latin.woff2" as="font" type="font/woff2" crossorigin />
 		<meta name="generator" content={Astro.generator} />
 		<meta name="description" content={description} />
-		<meta name="robots" content="index, follow" />
+		<meta name="robots" content={noindex ? "noindex" : "index, follow"} />
 		<meta property="og:type" content="website" />
 		<meta property="og:locale" content="en_US" />
 		<meta property="og:site_name" content="isbetter.ai" />
 		<meta property="og:url" content={canonicalUrl} />
-		<meta property="og:title" content={socialTitle} />
-		<meta property="og:description" content={socialDescription} />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
 		<meta property="og:image" content={socialImage} />
-		<meta property="og:image:secure_url" content={socialImage} />
-		<meta property="og:image:type" content="image/png" />
 		<meta property="og:image:width" content="1200" />
 		<meta property="og:image:height" content="630" />
-		<meta property="og:image:alt" content={socialImageAlt} />
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:site" content="@midudev" />
 		<meta name="twitter:creator" content="@midudev" />
-		<meta name="twitter:title" content={socialTitle} />
-		<meta name="twitter:description" content={socialDescription} />
+		<meta name="twitter:title" content={title} />
+		<meta name="twitter:description" content={description} />
 		<meta name="twitter:image" content={socialImage} />
-		<meta name="twitter:image:alt" content={socialImageAlt} />
 		<script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData)} />
 		<title>{title}</title>
+		<script is:inline>
+			try {
+				const root = document.documentElement;
+				const theme = localStorage.getItem("ib-theme");
+				if (!root.hasAttribute("data-force-theme") && (theme === "light" || theme === "dark"))
+					root.dataset.theme = theme;
+			} catch {}
+		</script>
+		<slot name="head" />
 	</head>
-	<body class="grid-bg">
-		<IconSprite />
+	<body class:list={[bare && "is-bare"]} data-signed-in={user ? "true" : "false"}>
+		<a class="skip-link" href="#main">Skip to content</a>
+		<header class="site-header">
+			<div class="wrap site-header-inner">
+				<a href="/" class="brand" aria-label="isbetter.ai home">
+					<Logo size={26} />
+					<span class="brand-word">isbetter<span class="faint">.ai</span></span>
+				</a>
+
+				<nav class="site-nav" aria-label="Main">
+					{NAV.map((item) => (
+						<a href={item.href} aria-current={active === item.id ? "page" : undefined}>{item.label}</a>
+					))}
+				</nav>
+
+				<div class="site-actions">
+					{!forceDark && (
+						<button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle color theme">
+							<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+								<circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.5"></circle>
+								<path d="M8 1.75a6.25 6.25 0 0 1 0 12.5Z" fill="currentColor"></path>
+							</svg>
+						</button>
+					)}
+					{user ? (
+						<>
+							<button class="avatar" type="button" popovertarget="account-menu" aria-label={`Account: ${user.name ?? user.email}`}>
+								{user.avatarUrl ? <img src={user.avatarUrl} alt="" referrerpolicy="no-referrer" /> : <span>{initial}</span>}
+							</button>
+							<div id="account-menu" class="account-menu" popover>
+								<p class="account-name">{user.name ?? "Signed in"}</p>
+								<p class="account-email faint">{user.email}</p>
+								<form method="post" action="/auth/logout">
+									<input type="hidden" name="returnTo" value={Astro.url.pathname} />
+									<button class="btn btn-sm account-out" type="submit">Sign out</button>
+								</form>
+							</div>
+						</>
+					) : (
+						<button class="btn btn-sm" type="button" data-sign-in>Sign in</button>
+					)}
+				</div>
+			</div>
+		</header>
+
 		<slot />
+
+		{!bare && (
+			<footer class="site-footer">
+				<div class="wrap site-footer-inner">
+					<a href="/" class="brand" aria-label="isbetter.ai home">
+						<Logo size={26} />
+						<span class="brand-word">isbetter<span class="faint">.ai</span></span>
+					</a>
+					<p class="faint">Outputs recorded by <a class="text-link" href="https://midu.dev">midudev</a>. Rankings come from blind votes only.</p>
+					<nav class="footer-links" aria-label="Footer">
+						<a href="https://github.com/midudev/isbetter.ai">GitHub</a>
+						<a href="https://github.com/sponsors/midudev">Sponsor</a>
+						<a href="https://x.com/midudev">X</a>
+					</nav>
+				</div>
+				<div class="footer-mark" aria-hidden="true" data-footer-mark>isbetter.ai</div>
+			</footer>
+		)}
+
+		<SignInSheet google={signIn.google} dev={signIn.dev} />
+		<div class="toast" role="status" aria-live="polite" data-toast></div>
 	</body>
 </html>
 
-<script>
-	import { initSounds } from "../scripts/sounds";
+<style>
+	.site-header {
+		position: sticky;
+		top: 0;
+		z-index: 40;
+		border-bottom: 1px solid var(--line);
+		background: color-mix(in srgb, var(--bg) 82%, transparent);
+		backdrop-filter: saturate(1.4) blur(14px);
+	}
 
-	initSounds();
+	.site-header-inner {
+		display: flex;
+		align-items: center;
+		gap: 28px;
+		height: 60px;
+	}
+
+	.brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		flex: none;
+	}
+
+	.brand-word {
+		font-size: 16px;
+		font-weight: 600;
+		letter-spacing: -0.035em;
+	}
+
+	.site-nav {
+		display: flex;
+		gap: 4px;
+	}
+
+	.site-nav a {
+		padding: 6px 10px;
+		border-radius: 8px;
+		color: var(--ink-2);
+		font-size: 14px;
+		transition: color 150ms ease, background-color 150ms ease;
+	}
+
+	.site-nav a:hover {
+		background: var(--bg-2);
+		color: var(--ink);
+	}
+
+	.site-nav a[aria-current="page"] {
+		color: var(--ink);
+	}
+
+	.site-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-left: auto;
+	}
+
+	.icon-btn {
+		display: grid;
+		width: 32px;
+		height: 32px;
+		place-items: center;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+
+	.icon-btn:hover {
+		background: var(--bg-2);
+		color: var(--ink);
+	}
+
+	@media (max-width: 720px) {
+		.site-header-inner {
+			flex-wrap: wrap;
+			gap: 0 16px;
+			height: auto;
+			padding-block: 10px 0;
+		}
+
+		.site-nav {
+			order: 3;
+			width: 100%;
+			margin-inline: -10px;
+			padding-block: 4px;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+	}
+
+	.site-footer {
+		overflow: hidden;
+		border-top: 1px solid var(--line);
+		padding-top: 40px;
+		font-size: 14px;
+	}
+
+	/* Scoreboard-style wordmark; a light follows the pointer across its dots. */
+	.footer-mark {
+		--x: 50%;
+		--y: 50%;
+		margin-top: clamp(32px, 6vw, 72px);
+		margin-bottom: -0.1em;
+		font-family: var(--font-pixel-dot);
+		font-size: clamp(64px, 19.4vw, 300px);
+		line-height: 0.8;
+		letter-spacing: -0.02em;
+		text-align: center;
+		white-space: nowrap;
+		color: transparent;
+		background:
+			radial-gradient(circle 22vw at var(--x) var(--y), var(--ink), transparent 70%),
+			linear-gradient(var(--line-2), var(--line-2));
+		-webkit-background-clip: text;
+		background-clip: text;
+		user-select: none;
+	}
+
+	.site-footer-inner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px 32px;
+	}
+
+	.site-footer-inner p {
+		margin: 0;
+		flex: 1 1 18rem;
+	}
+
+	.footer-links {
+		display: flex;
+		gap: 20px;
+		color: var(--ink-2);
+	}
+
+	.footer-links a:hover {
+		color: var(--ink);
+	}
+
+	.skip-link {
+		position: absolute;
+		top: -48px;
+		left: 16px;
+		z-index: 100;
+		padding: 8px 12px;
+		border-radius: 8px;
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+		font-size: 14px;
+	}
+
+	.skip-link:focus {
+		top: 12px;
+	}
+
+	.avatar {
+		display: grid;
+		width: 32px;
+		height: 32px;
+		overflow: hidden;
+		place-items: center;
+		padding: 0;
+		border: 1px solid var(--line-2);
+		border-radius: 999px;
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+		font-size: 13px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.avatar img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.account-menu {
+		position: fixed;
+		inset: 68px max(16px, calc((100vw - var(--page)) / 2)) auto auto;
+		width: 240px;
+		margin: 0;
+		padding: 14px;
+		border: 1px solid var(--line-2);
+		border-radius: 14px;
+		background: var(--bg-1);
+		color: var(--ink);
+		box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.6);
+	}
+
+	.account-menu p {
+		margin: 0;
+		overflow: hidden;
+		font-size: 14px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.account-name {
+		font-weight: 600;
+	}
+
+	.account-email {
+		margin-top: 2px !important;
+		font-size: 13px !important;
+	}
+
+	.account-out {
+		width: 100%;
+		margin-top: 14px;
+	}
+
+	.toast {
+		position: fixed;
+		left: 50%;
+		bottom: 72px;
+		z-index: 70;
+		padding: 10px 14px;
+		border-radius: 10px;
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+		font-size: 13px;
+		font-weight: 500;
+		opacity: 0;
+		pointer-events: none;
+		transform: translate(-50%, 8px);
+		transition: opacity 200ms ease, transform 200ms var(--ease-out);
+	}
+
+	.toast.is-visible {
+		opacity: 1;
+		transform: translate(-50%, 0);
+	}
+</style>
+
+<script>
+	const root = document.documentElement;
+
+	document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
+		if (root.hasAttribute("data-force-theme")) return;
+		const current =
+			root.dataset.theme ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+		const next = current === "light" ? "dark" : "light";
+		root.dataset.theme = next;
+		try {
+			localStorage.setItem("ib-theme", next);
+		} catch {}
+	});
+
+	const footerMark = document.querySelector<HTMLElement>("[data-footer-mark]");
+	footerMark?.parentElement?.addEventListener("pointermove", (event) => {
+		const rect = footerMark.getBoundingClientRect();
+		footerMark.style.setProperty("--x", `${event.clientX - rect.left}px`);
+		footerMark.style.setProperty("--y", `${event.clientY - rect.top}px`);
+	});
+
+	const toast = document.querySelector<HTMLElement>("[data-toast]");
+	let toastTimer = 0;
+	window.addEventListener("ib:toast", (event) => {
+		if (!toast) return;
+		toast.textContent = (event as CustomEvent<string>).detail;
+		toast.classList.add("is-visible");
+		clearTimeout(toastTimer);
+		toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 2400);
+	});
+
+	document.querySelector("[data-sign-in]")?.addEventListener("click", () => {
+		window.dispatchEvent(new CustomEvent("ib:sign-in"));
+	});
+
+	// OAuth callbacks come back with ?auth_error=… when sign-in fails.
+	const params = new URLSearchParams(location.search);
+	const authError = params.get("auth_error");
+	if (authError) {
+		const messages: Record<string, string> = {
+			cancelled: "Sign-in was cancelled.",
+			unverified_email: "Your Google email isn't verified, so we can't sign you in.",
+			account_conflict: "That email is already linked to another Google account.",
+		};
+		window.dispatchEvent(
+			new CustomEvent("ib:toast", { detail: messages[authError] ?? "Sign-in failed. Try again." }),
+		);
+		params.delete("auth_error");
+		const query = params.toString();
+		history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
+	}
 </script>

@@ -1,0 +1,145 @@
+---
+interface Props {
+	google: boolean;
+	dev: boolean;
+}
+
+const { google, dev } = Astro.props;
+---
+
+<dialog class="sheet" data-sign-in-sheet aria-labelledby="sheet-title">
+	<form method="dialog" class="sheet-inner">
+		<span class="sheet-operator pixel" aria-hidden="true" data-sheet-glyph>?</span>
+		<h2 id="sheet-title" class="h3" data-sheet-title>Sign in to isbetter.ai</h2>
+		<p class="muted" data-sheet-body>Sign in to vote in blind duels.</p>
+		{google && (
+			<button class="btn btn-primary sheet-provider" type="button" data-provider="google">
+				<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
+					<path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z"></path>
+					<path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18Z"></path>
+					<path fill="#FBBC05" d="M3.97 10.72A5.4 5.4 0 0 1 3.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.05l3.01-2.33Z"></path>
+					<path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58Z"></path>
+				</svg>
+				<span>Continue with Google</span>
+			</button>
+		)}
+		{dev && (
+			<button class:list={["btn sheet-provider", !google && "btn-primary"]} type="button" data-provider="dev">
+				<span>Continue as dev user</span>
+			</button>
+		)}
+		{!google && !dev && <p class="sheet-off faint">Sign-in isn't available yet. Check back soon.</p>}
+		<button class="btn btn-ghost" value="cancel">Not now</button>
+	</form>
+</dialog>
+
+<style>
+	.sheet {
+		width: min(400px, calc(100vw - 32px));
+		padding: 0;
+		border: 1px solid var(--line-2);
+		border-radius: 18px;
+		background: var(--bg-1);
+		color: var(--ink);
+		box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.6);
+	}
+
+	.sheet::backdrop {
+		background: color-mix(in srgb, var(--bg) 60%, transparent);
+		backdrop-filter: blur(6px);
+	}
+
+	.sheet[open] {
+		animation: sheet-in 260ms var(--ease-out);
+	}
+
+	@keyframes sheet-in {
+		from {
+			opacity: 0;
+			transform: translateY(12px) scale(0.98);
+		}
+	}
+
+	.sheet-inner {
+		display: grid;
+		gap: 12px;
+		padding: 24px;
+	}
+
+	.sheet-inner p {
+		margin: 0 0 8px;
+		font-size: 14px;
+	}
+
+	.sheet-operator {
+		display: grid;
+		width: 40px;
+		height: 40px;
+		margin-bottom: 6px;
+		place-items: center;
+		border-radius: 10px;
+		background: var(--invert-bg);
+		color: var(--invert-ink);
+		font-size: 22px;
+		line-height: 1;
+	}
+
+	.sheet-provider {
+		height: 44px;
+	}
+
+	.sheet-provider svg {
+		padding: 1px;
+		border-radius: 3px;
+		background: #fff;
+	}
+
+	.sheet-provider.is-loading {
+		opacity: 0.7;
+		pointer-events: none;
+	}
+</style>
+
+<script>
+	/**
+	 * `ib:sign-in` opens this sheet. A vote passes `beforeRedirect` so it can
+	 * park the pending pick in sessionStorage before the OAuth round trip.
+	 */
+	interface SignInRequest {
+		reason?: "vote";
+		glyph?: string;
+		beforeRedirect?: () => void;
+	}
+
+	const sheet = document.querySelector<HTMLDialogElement>("[data-sign-in-sheet]")!;
+	let request: SignInRequest = {};
+
+	window.addEventListener("ib:sign-in", (event) => {
+		request = ((event as CustomEvent<SignInRequest | undefined>).detail ?? {}) as SignInRequest;
+		const forVote = request.reason === "vote";
+		sheet.querySelector("[data-sheet-glyph]")!.textContent = request.glyph ?? "?";
+		sheet.querySelector("[data-sheet-title]")!.textContent = forVote
+			? "Sign in to count your vote"
+			: "Sign in to isbetter.ai";
+		sheet.querySelector("[data-sheet-body]")!.textContent = forVote
+			? "Your pick is saved. We count one vote per person per duel, so we need to know it's you."
+			: "Sign in to vote in blind duels.";
+		sheet.returnValue = "";
+		sheet.showModal();
+	});
+
+	sheet.querySelectorAll<HTMLButtonElement>("[data-provider]").forEach((button) => {
+		button.addEventListener("click", () => {
+			button.classList.add("is-loading");
+			request.beforeRedirect?.();
+			const returnTo = `${location.pathname}${location.search}`;
+			location.assign(`/auth/${button.dataset.provider}?returnTo=${encodeURIComponent(returnTo)}`);
+		});
+	});
+
+	sheet.addEventListener("close", () => {
+		if (request.reason === "vote")
+			window.dispatchEvent(new CustomEvent("ib:cancel-vote"));
+		request = {};
+	});
+</script>

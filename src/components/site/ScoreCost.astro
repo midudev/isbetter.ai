@@ -1,0 +1,220 @@
+---
+import type { LeaderboardEntry } from "../../server/leaderboard";
+import { formatCost } from "../../scripts/site/format";
+
+interface Props {
+	rows: LeaderboardEntry[];
+}
+
+// Score vs average cost per run, log x so cheap models don't pile up.
+const points = Astro.props.rows.filter(
+	(row): row is LeaderboardEntry & { objective: { avgCost: number } } =>
+		row.objective.avgCost != null && row.objective.avgCost > 0,
+);
+const costs = points.map((row) => row.objective.avgCost);
+const xMin = Math.log10(Math.min(...costs) / 1.6);
+const xMax = Math.log10(Math.max(...costs) * 1.6);
+const yMin = Math.floor((Math.min(...points.map((row) => row.rating)) - 30) / 50) * 50;
+const yMax = Math.ceil((Math.max(...points.map((row) => row.rating)) + 30) / 50) * 50;
+const x = (cost: number) => ((Math.log10(cost) - xMin) / (xMax - xMin)) * 100;
+const y = (score: number) => (1 - (score - yMin) / (yMax - yMin)) * 100;
+const yStep = yMax - yMin > 300 ? 100 : 50;
+const yTicks = Array.from({ length: Math.floor((yMax - yMin) / yStep) + 1 }, (_, index) => yMin + index * yStep).filter(
+	(tick) => tick > yMin && tick < yMax,
+);
+const xTicks = [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1, 3].filter(
+	(tick) => Math.log10(tick) > xMin && Math.log10(tick) < xMax,
+);
+// Models nothing beats on both score and price.
+const formatTick = (value: number) => `$${value >= 1 ? value : value.toPrecision(1).replace(/^0/, "0")}`;
+const frontier = [...points]
+	.filter((row) => !row.provisional)
+	.sort((a, b) => a.objective.avgCost - b.objective.avgCost)
+	.filter((row, index, sorted) => sorted.slice(0, index).every((cheaper) => cheaper.rating < row.rating));
+const frontierPoints = frontier.map((row) => `${x(row.objective.avgCost)},${y(row.rating)}`).join(" ");
+---
+
+{points.length >= 2 && (
+	<section class="panel" aria-labelledby="value-title">
+		<div class="panel-head">
+			<h2 id="value-title" class="h3">Score vs cost per run</h2>
+			<p class="muted">Models on the line give the best score for what they cost. Nothing beats them on both.</p>
+		</div>
+		<div class="scatter">
+			<div class="scatter-plot">
+				{yTicks.map((tick) => (
+					<span class="grid-y" style={`top:${y(tick)}%`}><span class="tick-y num">{tick}</span></span>
+				))}
+				{xTicks.map((tick) => (
+					<span class="grid-x" style={`left:${x(tick)}%`}><span class="tick-x num">{formatTick(tick)}</span></span>
+				))}
+				{frontier.length > 1 && (
+					<svg class="frontier" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+						<polyline points={frontierPoints} fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
+					</svg>
+				)}
+				{points.map((row) => (
+					<span
+						class:list={["point", row.provisional && "is-provisional", x(row.objective.avgCost) > 72 && "label-left"]}
+						style={`left:${x(row.objective.avgCost)}%;top:${y(row.rating)}%`}
+						tabindex="0"
+						aria-label={`${row.label}: score ${Math.round(row.rating)}, ${formatCost(row.objective.avgCost)} per run`}
+					>
+						<span class="point-label">{row.label}</span>
+						<span class="point-tip num">{Math.round(row.rating)} at {formatCost(row.objective.avgCost)} per run</span>
+					</span>
+				))}
+			</div>
+			<p class="axis-title faint">Average cost per run, log scale</p>
+		</div>
+	</section>
+)}
+
+<style>
+	.panel {
+		min-width: 0;
+		padding: 20px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-l);
+		background: var(--bg-1);
+	}
+
+	.panel-head p {
+		margin: 6px 0 0;
+		font-size: 14px;
+	}
+
+	.scatter {
+		padding: 28px 8px 0 40px;
+	}
+
+	.scatter-plot {
+		position: relative;
+		height: 320px;
+		border-left: 1px solid var(--line-2);
+		border-bottom: 1px solid var(--line-2);
+	}
+
+	.grid-y,
+	.grid-x {
+		position: absolute;
+		background: var(--line);
+	}
+
+	.grid-y {
+		left: 0;
+		right: 0;
+		height: 1px;
+	}
+
+	.grid-x {
+		top: 0;
+		bottom: 0;
+		width: 1px;
+	}
+
+	.tick-y,
+	.tick-x {
+		position: absolute;
+		color: var(--ink-3);
+		font-size: 11px;
+		white-space: nowrap;
+	}
+
+	.tick-y {
+		right: calc(100% + 8px);
+		transform: translateY(-50%);
+	}
+
+	.tick-x {
+		top: calc(100% + 8px);
+		transform: translateX(-50%);
+	}
+
+	.frontier {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+		color: var(--ink-3);
+	}
+
+	.point {
+		position: absolute;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--ink);
+		box-shadow: 0 0 0 2px var(--bg-1);
+		transform: translate(-50%, -50%);
+		outline-offset: 3px;
+	}
+
+	.point::before {
+		content: "";
+		position: absolute;
+		inset: -8px;
+	}
+
+	.point.is-provisional {
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 2px var(--ink-2), 0 0 0 2px var(--bg-1);
+	}
+
+	.point-label {
+		position: absolute;
+		top: 50%;
+		left: calc(100% + 8px);
+		color: var(--ink-2);
+		font-size: 12px;
+		white-space: nowrap;
+		transform: translateY(-50%);
+	}
+
+	.label-left .point-label {
+		right: calc(100% + 8px);
+		left: auto;
+	}
+
+	.point-tip {
+		position: absolute;
+		bottom: calc(100% + 10px);
+		left: 50%;
+		z-index: 3;
+		padding: 4px 8px;
+		border: 1px solid var(--line-2);
+		border-radius: 6px;
+		background: var(--bg);
+		color: var(--ink);
+		font-size: 12px;
+		white-space: nowrap;
+		opacity: 0;
+		pointer-events: none;
+		transform: translate(-50%, 4px);
+		transition: opacity 120ms ease, transform 120ms ease;
+	}
+
+	.point:hover .point-tip,
+	.point:focus-visible .point-tip {
+		opacity: 1;
+		transform: translate(-50%, 0);
+	}
+
+	.point:hover .point-label,
+	.point:focus-visible .point-label {
+		color: var(--ink);
+	}
+
+	.axis-title {
+		margin: 32px 0 0;
+		font-size: 12px;
+		text-align: center;
+	}
+
+	@media (max-width: 560px) {
+		.point-label {
+			display: none;
+		}
+	}
+</style>

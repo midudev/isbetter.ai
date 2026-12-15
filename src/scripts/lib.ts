@@ -1,7 +1,10 @@
 /* =========================================================================
-   Shared helpers used by both the arena (index) and the battle detail route.
+   Shared helpers used by both the playground and the battle detail route.
    Pure functions + result rendering + history storage. No page-specific state.
    ========================================================================= */
+import { hardenPreviewDocument, PREVIEW_FALLBACK_BACKGROUND } from "./preview-document";
+export { hardenPreviewDocument } from "./preview-document";
+
 import { modelBrandFor } from "./model-icons";
 import { PROVIDERS, priceFor } from "./providers/registry";
 import type { ProviderId } from "./providers/types";
@@ -11,7 +14,6 @@ import {
 } from "./metrics";
 import {
   PREVIEW_ALLOW,
-  PREVIEW_CSP,
   PREVIEW_FRAME_PATH,
   PREVIEW_SANDBOX,
 } from "./preview-security";
@@ -39,6 +41,63 @@ export const $$ = <T extends Element = HTMLElement>(
   selector: string,
   root: ParentNode = document,
 ) => [...root.querySelectorAll<T>(selector)];
+
+/* ------------------------------ page chrome ------------------------------ */
+/**
+ * True while one of the site Layout's own overlays is open (the sign-in
+ * <dialog>, the account popover). Page shortcuts stand down meanwhile, so
+ * keys typed there — and Escape, which the dialog handles itself — never
+ * reach the playground.
+ */
+export function siteOverlayOpen(): boolean {
+  if (document.querySelector("dialog[open]")) return true;
+  try {
+    return !!document.querySelector(":popover-open");
+  } catch {
+    return false; // :popover-open unsupported → no popovers to worry about
+  }
+}
+
+/** Sinks the visible keycaps labelled `label` (design.css `kbd.is-pressed`). */
+export function pressKeycap(label: string): void {
+  const wanted = label.trim().toLowerCase();
+  for (const kbd of $$<HTMLElement>("kbd")) {
+    if (kbd.textContent?.trim().toLowerCase() !== wanted || !kbd.offsetParent) continue;
+    kbd.classList.add("is-pressed");
+    setTimeout(() => kbd.classList.remove("is-pressed"), 140);
+  }
+}
+
+/** Filled (inverted) checkbox when on, empty box when off. */
+export function refreshToggleCheck(element: HTMLElement, active: boolean) {
+  element.classList.toggle("border-[var(--color-accent)]", active);
+  element.classList.toggle("bg-[var(--color-accent)]", active);
+  element.classList.toggle("text-[var(--color-accent-ink)]", active);
+  element.classList.toggle("border-[var(--color-line-hi)]", !active);
+  element.classList.toggle("text-transparent", !active);
+}
+
+/** Pressed look for a toggle on the results toolbar (segmented-control style). */
+export function refreshToolbarToggle(element: HTMLElement, active: boolean) {
+  element.classList.toggle("border-[var(--line-2)]", active);
+  element.classList.toggle("bg-[var(--bg-3)]", active);
+  element.classList.toggle("text-[var(--color-ink)]", active);
+  element.classList.toggle("border-transparent", !active);
+  element.classList.toggle("text-[var(--color-ink-dim)]", !active);
+}
+
+/** Keeps `--arena-sticky-top` (global.css) equal to the sticky site header. */
+export function installStickyHeaderOffset(): void {
+  const header = document.querySelector<HTMLElement>(".site-header");
+  if (!header || typeof ResizeObserver === "undefined") return;
+  const apply = () =>
+    document.documentElement.style.setProperty(
+      "--arena-sticky-top",
+      `${Math.ceil(header.getBoundingClientRect().height)}px`,
+    );
+  new ResizeObserver(apply).observe(header);
+  apply();
+}
 
 /* ------------------------------- formatting ------------------------------ */
 export const esc = (s: string) =>
@@ -96,7 +155,6 @@ export interface ResultView {
   raw: string;
   reasoning?: string;
   code: string;
-  codeHtml: string;
 }
 export type ViewMode = "output" | "code" | "preview";
 
@@ -107,12 +165,12 @@ export function thoughtsHTML(reasoning: string, streaming: boolean) {
   const hidden = streaming && !reasoning ? "hidden" : "";
   return `
     <details data-thoughts class="group ${hidden} mb-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel)]"${streaming ? " open" : ""}>
-      <summary class="flex cursor-pointer select-none list-none items-center gap-1.5 px-3 py-2 text-[10px] uppercase tracking-[0.18em] text-[var(--color-ink-faint)] [&::-webkit-details-marker]:hidden">
-        <svg class="size-3.5 ${streaming ? "animate-pulse text-[var(--color-accent)]" : ""}"><use href="#i-brain"></use></svg>
-        <span>${streaming ? "thinking…" : "thoughts"}</span>
+      <summary class="flex cursor-pointer select-none list-none items-center gap-1.5 px-3 py-2 text-[12px] font-medium text-[var(--color-ink-faint)] transition-colors hover:text-[var(--color-ink-dim)] [&::-webkit-details-marker]:hidden">
+        <svg class="size-3.5 ${streaming ? "animate-pulse text-[var(--color-ink)]" : ""}"><use href="#i-brain"></use></svg>
+        <span>${streaming ? "Thinking…" : "Thoughts"}</span>
         <svg class="ml-auto size-3.5 transition-transform group-open:rotate-180"><use href="#i-chevron"></use></svg>
       </summary>
-      <div data-reasoning class="whitespace-pre-wrap break-words px-3 pb-3 text-[11px] italic leading-relaxed text-[var(--color-ink-faint)]">${esc(reasoning)}</div>
+      <div data-reasoning class="whitespace-pre-wrap break-words px-3 pb-3 text-[12px] italic leading-relaxed text-[var(--color-ink-faint)]">${esc(reasoning)}</div>
     </details>`;
 }
 
@@ -121,27 +179,19 @@ export function placeholderHTML(icon: string, msg: string) {
     <div class="grid h-full place-items-center p-5 text-center text-[var(--color-ink-faint)]">
       <div class="flex flex-col items-center gap-2">
         ${svg(icon, "size-6 opacity-60")}
-        <span class="text-[12px]">${esc(msg)}</span>
+        <span class="text-[13px]">${esc(msg)}</span>
       </div>
     </div>`;
 }
 
 export function statPill(icon: string, value: string, label: string, best = false) {
-  const iconColor: Record<string, string> = {
-    "i-clock": "text-sky-400",
-    "i-bolt": "text-amber-400",
-    "i-clock-bolt": "text-violet-400",
-    "i-down": "text-cyan-400",
-    "i-up": "text-emerald-400",
-    "i-gauge": "text-orange-400",
-    "i-coin": "text-yellow-400",
-  };
+  // Chrome stays grayscale; "best" is told apart by contrast, not colour.
   const responsive = icon === "i-down" || icon === "i-clock-bolt" ? "hidden sm:flex" : "flex";
   return `
-    <div tabindex="0" data-metric-tooltip="${esc(label)}" aria-label="${esc(`${label}: ${value}`)}" class="${responsive} items-center gap-1.5 rounded-md border ${best ? "border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 text-[var(--color-accent)]" : "border-[var(--color-line)] text-[var(--color-ink-dim)]"} px-2 py-1">
-      ${svg(icon, `size-3.5 shrink-0 opacity-90 ${iconColor[icon] || "text-[var(--color-ink-dim)]"}`)}
-      <span data-metric-value class="font-mono text-[11px] tabular-nums">${value}</span>
-      ${best ? `<span class="text-[10px] font-medium uppercase tracking-wide">best</span>` : ""}
+    <div tabindex="0" data-metric-tooltip="${esc(label)}" aria-label="${esc(`${label}: ${value}`)}" class="${responsive} items-center gap-1.5 rounded-md border ${best ? "border-[var(--line-3)] bg-[var(--bg-3)] text-[var(--color-ink)]" : "border-[var(--color-line)] text-[var(--color-ink-dim)]"} px-2 py-1">
+      ${svg(icon, `size-3.5 shrink-0 ${best ? "text-[var(--color-ink)]" : "text-[var(--color-ink-faint)]"}`)}
+      <span data-metric-value class="text-[12px] font-medium tabular-nums">${value}</span>
+      ${best ? `<span class="text-[11px] text-[var(--color-ink-dim)]">Best</span>` : ""}
     </div>`;
 }
 
@@ -208,19 +258,20 @@ export function installMetricTooltips() {
   document.addEventListener("scroll", hide, true);
 }
 
-export function statsRowHTML(
-  r: {
-    durationMs: number;
-    ttftMs?: number;
-    genMs?: number;
-    promptTokens: number;
-    completionTokens: number;
-    cost: number;
-    costKnown?: boolean;
-    usageEstimated?: boolean;
-  },
-  opts: { best?: Record<string, boolean>; live?: boolean } = {},
-) {
+interface Stats {
+  durationMs: number;
+  ttftMs?: number;
+  genMs?: number;
+  promptTokens: number;
+  completionTokens: number;
+  cost: number;
+  costKnown?: boolean;
+  usageEstimated?: boolean;
+}
+type StatOptions = { best?: Record<string, boolean>; live?: boolean };
+type Pill = Parameters<typeof statPill>;
+
+export function statPills(r: Stats, opts: StatOptions = {}): Pill[] {
   const best = opts.best || {};
   // Generation time = first received token to last received token. This
   // excludes both startup latency and any delay closing the API stream.
@@ -232,115 +283,31 @@ export function statsRowHTML(
   const genValue = opts.live && gen <= 0 ? "—" : fmtDur(gen);
   const estimated = r.usageEstimated || opts.live;
   const suffix = estimated ? " est." : "";
-  return `
-    <div class="flex flex-wrap gap-1.5 px-3 py-3">
-      ${statPill("i-clock", fmtDur(r.durationMs), "total time — request to finish", best.fast)}
-      ${statPill("i-bolt", r.ttftMs != null && r.ttftMs > 0 ? fmtDur(r.ttftMs) : "—", "time to first token", best.ttft)}
-      ${statPill("i-clock-bolt", genValue, genLabel, best.gen)}
-      ${statPill("i-down", r.promptTokens ? `${fmtInt(r.promptTokens)}${suffix}` : "·", estimated ? "input tokens (estimate)" : "input tokens")}
-      ${statPill("i-up", `${fmtInt(r.completionTokens)}${suffix}`, estimated ? "output tokens (estimate)" : "output tokens")}
-      ${statPill("i-gauge", `${fmtRate(tput)} t/s`, "throughput — output tokens/sec from first token to last token", best.tput)}
-      ${statPill("i-coin", `${fmtCost(r.cost, r.costKnown !== false)}${estimated && r.costKnown !== false ? " est." : ""}`, r.costKnown === false ? "price unknown" : estimated ? "cost (estimate)" : "cost", best.cheap)}
-    </div>`;
+  return [
+    ["i-clock", fmtDur(r.durationMs), "total time — request to finish", best.fast],
+    ["i-bolt", r.ttftMs != null && r.ttftMs > 0 ? fmtDur(r.ttftMs) : "—", "time to first token", best.ttft],
+    ["i-clock-bolt", genValue, genLabel, best.gen],
+    ["i-down", r.promptTokens ? `${fmtInt(r.promptTokens)}${suffix}` : "·", estimated ? "input tokens (estimate)" : "input tokens"],
+    ["i-up", `${fmtInt(r.completionTokens)}${suffix}`, estimated ? "output tokens (estimate)" : "output tokens"],
+    ["i-gauge", `${fmtRate(tput)} t/s`, "throughput — output tokens/sec from first token to last token", best.tput],
+    ["i-coin", `${fmtCost(r.cost, r.costKnown !== false)}${estimated && r.costKnown !== false ? " est." : ""}`, r.costKnown === false ? "price unknown" : estimated ? "cost (estimate)" : "cost", best.cheap],
+  ];
 }
 
-// Re-balance highlight.js output line by line so we can prefix line numbers
-// without breaking spans that span multiple lines.
-function splitHighlightedLines(html: string): string[] {
-  const open: string[] = [];
-  return html.split("\n").map((raw) => {
-    const prefix = open.join("");
-    const re = /(<span\b[^>]*>)|(<\/span>)/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(raw))) {
-      if (m[1]) open.push(m[1]);
-      else open.pop();
+export function statsRowHTML(r: Stats, opts: StatOptions = {}) {
+  return `<div class="flex flex-wrap gap-1.5 px-3 py-3">${statPills(r, opts)
+    .map((pill) => statPill(...pill)).join("")}</div>`;
+}
+
+// Keep code readable and copyable even if the optional highlighter fails.
+export function highlightVisibleCode(root: HTMLElement) {
+  const blocks = root.querySelectorAll<HTMLElement>("[data-highlight]");
+  if (!blocks.length) return;
+  void import("./code-render").then(({ renderHighlightedCode }) => {
+    for (const block of blocks) {
+      if (block.isConnected && block.hasAttribute("data-highlight")) renderHighlightedCode(block);
     }
-    return prefix + raw + "</span>".repeat(open.length);
-  });
-}
-function numberedCodeHTML(highlighted: string): string {
-  return `<div class="code-block">${splitHighlightedLines(highlighted)
-    .map(
-      (l, i) =>
-        `<div class="code-line"><span class="code-ln">${i + 1}</span><span class="code-src language-html">${l || " "}</span></div>`,
-    )
-    .join("")}</div>`;
-}
-
-/* ------------------------ untrusted preview hardening --------------------- */
-// Preview demos run in a sandboxed iframe (scripts + same-origin so
-// localStorage works). CSP / nav guard / allow= limit network gadgets and
-// browser capabilities; form posts and nested frames stay blocked.
-//
-// In-app previews load /preview-frame over HTTP so they get PREVIEW_CSP from
-// response headers and do NOT inherit the parent page CSP (srcdoc/blob would).
-// The parent postMessages the hardened HTML into that frame after it boots.
-//
-// Blob "open in new tab" wrappers must NOT set a restrictive CSP either —
-// their nested srcdoc inherits the wrapper policy.
-
-const PREVIEW_FALLBACK_BACKGROUND = "#080a08";
-
-// Tiny bridge injected into a preview so scroll-link can drive it via postMessage
-// (cross-frame; we drive scroll via postMessage rather than touching the frame DOM).
-function scrollBridge(id: string): string {
-  return `<script>(function(){var ID=${JSON.stringify(id)},lock=false;function engage(){lock=false;parent.postMessage({__ab:"engage",id:ID},"*")}["wheel","touchstart","pointerdown","keydown"].forEach(function(type){addEventListener(type,engage,{passive:true})});addEventListener("scroll",function(){if(lock)return;var h=document.documentElement.scrollHeight-innerHeight;parent.postMessage({__ab:"scroll",id:ID,ratio:h>0?scrollY/h:0},"*")},{passive:true});addEventListener("message",function(e){var d=e.data;if(d&&d.__ab==="set"&&d.id!==ID){lock=true;var root=document.documentElement,behavior=root.style.scrollBehavior,h=root.scrollHeight-innerHeight;root.style.scrollBehavior="auto";scrollTo(0,(d.ratio||0)*h);requestAnimationFrame(function(){root.style.scrollBehavior=behavior});setTimeout(function(){lock=false},120)}})})()</scr`+`ipt>`;
-}
-
-// Stops ordinary links and submissions from replacing the preview with a
-// phishing page. The sandbox remains the primary boundary for scripted escape.
-const PREVIEW_NAVIGATION_GUARD = `<script>(function(){var XLINK="http://www.w3.org/1999/xlink";function blockedLink(target){var link=target&&target.closest&&target.closest("a,area");if(!link)return false;link.removeAttribute("ping");var href=(link.getAttribute("href")||link.getAttributeNS(XLINK,"href")||"").trim();if(href!==""&&href.charAt(0)!=="#")return true;return false}addEventListener("click",function(event){if(blockedLink(event.target))event.preventDefault()},true);addEventListener("auxclick",function(event){if(blockedLink(event.target))event.preventDefault()},true);addEventListener("submit",function(event){event.preventDefault()},true)})()</scr`+`ipt>`;
-
-/** Strip navigation gadgets that can leave the srcdoc document before CSP helps. */
-function stripPreviewNavigationGadgets(code: string): string {
-  return code
-    .replace(/<base\b[^>]*>/gi, "")
-    .replace(/<area\b[^>]*>/gi, "")
-    .replace(/<meta\b[^>]*http-equiv\s*=\s*(["']?)refresh\1[^>]*>/gi, "")
-    .replace(
-      /<link\b(?=[^>]*\brel\s*=\s*(?:"[^"]*\b(?:preconnect|dns-prefetch|prefetch|prerender|modulepreload)\b[^"]*"|'[^']*\b(?:preconnect|dns-prefetch|prefetch|prerender|modulepreload)\b[^']*'|[^\s>]*(?:preconnect|dns-prefetch|prefetch|prerender|modulepreload)[^\s>]*))[^>]*>/gi,
-      "",
-    );
-}
-
-/**
- * Prepare untrusted HTML for preview: strip navigation gadgets, force a strict
- * CSP, and optionally inject the scroll-sync bridge.
- */
-export function hardenPreviewDocument(
-  code: string,
-  options: { bridgeId?: string } = {},
-): string {
-  const untrusted = stripPreviewNavigationGadgets(code);
-  const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`;
-  const fallbackStyle = `<style>html,body{min-height:100%;background:${PREVIEW_FALLBACK_BACKGROUND}}</style>`;
-  const securityBootstrap = `${cspMeta}${fallbackStyle}${PREVIEW_NAVIGATION_GUARD}`;
-  const withoutDoctype = untrusted.replace(/<!doctype\b[^>]*>/gi, "");
-  const htmlAttrs = withoutDoctype.match(/<html\b([^>]*)>/i)?.[1] || "";
-  const completeDocument = withoutDoctype.match(
-    /<head\b[^>]*>([\s\S]*?)<\/head>[\s\S]*?<body\b([^>]*)>([\s\S]*?)<\/body>/i,
-  );
-  // Rebuild complete documents so no attacker-controlled bytes can execute
-  // before the CSP meta. Fragments are nested inside a fresh, protected body.
-  let doc = completeDocument
-    ? `<!DOCTYPE html><html${htmlAttrs}><head>${securityBootstrap}${completeDocument[1]}</head><body${completeDocument[2]}>${completeDocument[3]}</body></html>`
-    : `<!DOCTYPE html><html${htmlAttrs}><head>${securityBootstrap}</head><body>${withoutDoctype}</body></html>`;
-
-  if (options.bridgeId) {
-    const bridge = scrollBridge(options.bridgeId);
-    doc = doc.includes("</body>")
-      ? doc.replace("</body>", `${bridge}</body>`)
-      : `${doc}${bridge}`;
-  }
-  // Tell the parent the demo document is in place (used to fade the iframe in).
-  // Prefer a painted signal over iframe "load", which also fires for the
-  // /preview-frame bootstrap before document.write.
-  const painted = `<script>parent.postMessage({__ab:"preview-painted"},"*")</scr` + `ipt>`;
-  doc = doc.includes("</body>")
-    ? doc.replace("</body>", `${painted}</body>`)
-    : `${doc}${painted}`;
-  return doc;
+  }).catch(() => {});
 }
 
 /**
@@ -377,8 +344,8 @@ function previewIframeHTML(r: ResultView, resultKey: string): string {
   // Textarea value decodes entities back to the real HTML document.
   return `
     <div class="relative h-full bg-[var(--color-surface)] p-1.5">
-      <button data-action="reload-preview" data-model="${esc(resultKey)}" aria-label="Restart preview" class="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-panel)]/90 px-2 py-1 text-[10px] text-[var(--color-ink-dim)] backdrop-blur transition-colors hover:text-[var(--color-ink)]" title="restart the demo">
-        ${svg("i-refresh", "size-3.5")}<span>restart</span>
+      <button data-action="reload-preview" data-model="${esc(resultKey)}" aria-label="Restart preview" class="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-md border border-[var(--color-line-hi)] bg-[var(--color-panel)]/90 px-2 py-1 text-[11px] text-[var(--color-ink-dim)] backdrop-blur transition-colors hover:text-[var(--color-ink)]" title="Restart the demo">
+        ${svg("i-refresh", "size-3.5")}<span>Restart</span>
       </button>
       <textarea hidden data-preview-source>${esc(doc)}</textarea>
       <iframe data-preview="${esc(resultKey)}" class="h-full w-full rounded-lg bg-[var(--color-surface)] opacity-0 shadow-inner transition-opacity duration-300 ease-out motion-reduce:transition-none" sandbox="${PREVIEW_SANDBOX}" allow="${PREVIEW_ALLOW}" referrerpolicy="no-referrer" src="${PREVIEW_FRAME_PATH}" title="Preview generated by ${esc(r.id)}"></iframe>
@@ -471,10 +438,10 @@ export function doneContentHTML(
           <div class="flex max-w-sm flex-col items-center gap-3">
             ${svg("i-alert", "size-7 text-[var(--color-ink-faint)]")}
             <div>
-              <p class="text-[13px] font-medium text-[var(--color-ink)]">This public preview contains untrusted code</p>
-              <p class="mt-1 text-[11px] leading-relaxed text-[var(--color-ink-faint)]">It runs in a restricted sandbox only after you approve it. External CDN scripts may load.</p>
+              <p class="text-[14px] font-medium text-[var(--color-ink)]">This public preview contains untrusted code</p>
+              <p class="mt-1 text-[12px] leading-relaxed text-[var(--color-ink-faint)]">It runs in a restricted sandbox only after you approve it. External CDN scripts may load.</p>
             </div>
-            <button data-action="run-preview" data-model="${esc(resultKey)}" class="mt-1 rounded-lg bg-[var(--color-accent)] px-4 py-2 text-[12px] font-medium text-black transition-opacity hover:opacity-90">Run preview</button>
+            <button data-action="run-preview" data-model="${esc(resultKey)}" class="action-primary mt-1 min-h-9 px-4 text-[13px] font-medium">Run preview</button>
           </div>
         </div>`;
     }
@@ -486,11 +453,11 @@ export function doneContentHTML(
       return `
         <div data-code-editor class="relative h-full">
           <div class="absolute right-2 top-2 z-10 flex items-center gap-1.5">
-            <button type="button" data-action="save-code" data-model="${esc(resultKey)}" hidden aria-label="Save code" class="flex items-center gap-1 rounded-md border border-[var(--color-accent)]/40 bg-[var(--color-accent)] px-2 py-1 text-[10px] font-medium text-black transition-opacity hover:opacity-90">
+            <button type="button" data-action="save-code" data-model="${esc(resultKey)}" hidden aria-label="Save code" class="flex items-center gap-1 rounded-md border border-[var(--color-accent)] bg-[var(--color-accent)] px-2 py-1 text-[11px] font-medium text-[var(--color-accent-ink)] transition-opacity hover:opacity-90">
               ${svg("i-check", "size-3.5")}<span>Save</span>
             </button>
-            <button type="button" data-action="copy" data-model="${esc(resultKey)}" aria-label="Copy generated code" aria-live="polite" class="flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-panel)]/90 px-2 py-1 text-[10px] text-[var(--color-ink-dim)] backdrop-blur transition-colors hover:text-[var(--color-ink)]">
-              ${svg("i-copy", "size-3.5")}<span>copy</span>
+            <button type="button" data-action="copy" data-model="${esc(resultKey)}" aria-label="Copy generated code" aria-live="polite" class="flex items-center gap-1 rounded-md border border-[var(--color-line-hi)] bg-[var(--color-panel)]/90 px-2 py-1 text-[11px] text-[var(--color-ink-dim)] backdrop-blur transition-colors hover:text-[var(--color-ink)]">
+              ${svg("i-copy", "size-3.5")}<span>Copy</span>
             </button>
           </div>
           <textarea data-code-edit data-model="${esc(resultKey)}" spellcheck="false" class="result-scroll h-full w-full resize-none border-0 bg-transparent p-4 pr-24 font-[family-name:var(--font-code)] text-[11px] leading-[1.6] text-[var(--color-ink)] outline-none placeholder:text-[var(--color-ink-faint)]" placeholder="Paste or edit the HTML demo…">${esc(r.code)}</textarea>
@@ -499,17 +466,17 @@ export function doneContentHTML(
     if (!r.code) return placeholderHTML("i-code", "no code block found");
     return `
       <div class="relative h-full">
-        <button data-action="copy" data-model="${esc(resultKey)}" aria-label="Copy generated code" aria-live="polite" class="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-panel)]/90 px-2 py-1 text-[10px] text-[var(--color-ink-dim)] backdrop-blur transition-colors hover:text-[var(--color-ink)]">
-          ${svg("i-copy", "size-3.5")}<span>copy</span>
+        <button data-action="copy" data-model="${esc(resultKey)}" aria-label="Copy generated code" aria-live="polite" class="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-md border border-[var(--color-line-hi)] bg-[var(--color-panel)]/90 px-2 py-1 text-[11px] text-[var(--color-ink-dim)] backdrop-blur transition-colors hover:text-[var(--color-ink)]">
+          ${svg("i-copy", "size-3.5")}<span>Copy</span>
         </button>
-        <div class="result-scroll hljs h-full overflow-auto py-2 text-[11px] leading-[1.6]">${numberedCodeHTML(r.codeHtml)}</div>
+        <div data-highlight class="result-scroll hljs h-full overflow-auto py-2 text-[11px] leading-[1.6]"><pre>${esc(r.code)}</pre></div>
       </div>`;
   }
   const text = extractAnswer(r.raw);
   const thoughts = thoughtsHTML(r.reasoning || "", false);
   const codeCta = r.code
     ? `<div class="${text || thoughts ? "mt-5 border-t border-[var(--color-line)] pt-4" : ""}">
-        <button type="button" data-action="view-code" data-model="${esc(resultKey)}" class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line-hi)] bg-[var(--color-panel)] px-3 py-2 text-[12px] text-[var(--color-ink)] transition-colors hover:border-[var(--color-accent)]/40 hover:text-[var(--color-accent)]">
+        <button type="button" data-action="view-code" data-model="${esc(resultKey)}" class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line-hi)] bg-[var(--color-panel)] px-3 py-2 text-[13px] font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--line-3)] hover:bg-[var(--color-panel-hi)]">
           ${svg("i-code", "size-3.5")}<span>View code</span>
         </button>
       </div>`
@@ -520,12 +487,12 @@ export function doneContentHTML(
       <div class="grid h-full place-items-center p-6 text-center">
         <div class="flex max-w-sm flex-col items-center gap-3">
           ${svg("i-code", "size-7 text-[var(--color-ink-faint)]")}
-          <p class="text-[13px] text-[var(--color-ink-dim)]">This response is mostly code — open the Code tab to inspect it.</p>
+          <p class="text-[14px] text-[var(--color-ink-dim)]">This response is mostly code — open the Code tab to inspect it.</p>
           ${codeCta}
         </div>
       </div>`;
   }
-  return `<div class="result-scroll h-full overflow-auto p-4 text-[13px] leading-relaxed text-[var(--color-ink-dim)]">${thoughts}<div class="whitespace-pre-wrap break-words">${esc(text)}</div>${codeCta}</div>`;
+  return `<div class="result-scroll h-full overflow-auto p-4 text-[14px] leading-relaxed text-[var(--color-ink-dim)]">${thoughts}<div class="whitespace-pre-wrap break-words">${esc(text)}</div>${codeCta}</div>`;
 }
 
 /* ------------------------------ scroll-link ------------------------------ */
@@ -618,10 +585,10 @@ export function providerBadge(p?: string) {
   const meta = p && p in PROVIDERS ? PROVIDERS[p as keyof typeof PROVIDERS] : undefined;
   if (!meta) return "";
   const mono = meta.logoMonochrome ? " brightness-0 invert" : "";
-  return `<span class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide" style="color:${meta.color};background:${meta.color}1a" title="${esc(meta.name)}"><img src="${esc(meta.logo)}" alt="" class="size-3.5 object-contain${mono}">${esc(meta.short)}</span>`;
+  return `<span class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium" style="color:${meta.color};background:${meta.color}1a" title="${esc(meta.name)}"><img src="${esc(meta.logo)}" alt="" class="size-3.5 object-contain${mono}">${esc(meta.short)}</span>`;
 }
 
-const INFERENCE_PROVIDERS = new Set(["openrouter", "groq", "cerebras", "local"]);
+const INFERENCE_PROVIDERS = new Set(["openrouter", "opencode-go", "opencode-zen", "groq", "cerebras", "local"]);
 
 function iconTile(name: string, logo: string, monochrome = false) {
   const mono = monochrome ? " brightness-0 invert" : "";
@@ -662,7 +629,7 @@ export interface SummaryResult {
 }
 
 const TIMELINE_COLORS = [
-  "#d8ff3e",
+  "#ededed",
   "#38bdf8",
   "#c084fc",
   "#fb7185",
@@ -754,7 +721,7 @@ function timelineEmptyHTML(results: SummaryResult[]): string {
   );
   return `
     <div data-timeline-empty class="grid min-h-44 place-items-center px-6 py-8 text-center">
-      <div class="max-w-sm text-[11px] leading-relaxed text-[var(--color-ink-faint)]">
+      <div class="max-w-sm text-[12px] leading-relaxed text-[var(--color-ink-faint)]">
         ${svg("i-gauge", "mx-auto mb-3 size-6 opacity-60")}
         <p>${hasMetrics ? "Waiting for the first model response…" : "Timeline data is unavailable for battles created before this feature."}</p>
       </div>
@@ -828,8 +795,8 @@ function timelinePlotHTML(model: TimelineModel): string {
         <path d="${area}" fill="url(#timeline-fill-${index})"/>
         <path d="${tokenLine}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
         ${costLine ? `<path d="${costLine}" fill="none" stroke="${color}" stroke-width="1.8" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" opacity=".9" vector-effect="non-scaling-stroke"/>` : ""}
-        <circle cx="${last.cx.toFixed(1)}" cy="${last.cy.toFixed(1)}" r="4" fill="${color}" stroke="#0f0f0f" stroke-width="2" vector-effect="non-scaling-stroke"/>
-        ${lastCost ? `<circle cx="${lastCost.cx.toFixed(1)}" cy="${lastCost.cy.toFixed(1)}" r="3.5" fill="#0f0f0f" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ""}`;
+        <circle cx="${last.cx.toFixed(1)}" cy="${last.cy.toFixed(1)}" r="4" fill="${color}" stroke="#0a0a0a" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        ${lastCost ? `<circle cx="${lastCost.cx.toFixed(1)}" cy="${lastCost.cy.toFixed(1)}" r="3.5" fill="#0a0a0a" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ""}`;
     })
     .join("");
 }
@@ -839,16 +806,18 @@ function timelineLegendHTML(model: TimelineModel): string {
     .map(
       ({ label, color }) => `
         <li class="flex min-w-0 items-center gap-1.5">
-          <span class="size-2 shrink-0 rounded-full" style="background:${color};box-shadow:0 0 10px ${color}80"></span>
-          <span class="max-w-52 truncate text-[10px] text-[var(--color-ink-dim)]">${esc(label)}</span>
+          <span class="size-2 shrink-0 rounded-full" style="background:${color}"></span>
+          <span class="max-w-52 truncate text-[12px] text-[var(--color-ink-dim)]">${esc(label)}</span>
         </li>`,
     )
     .join("");
 }
 
+const timelineSeries = new WeakMap<HTMLElement, TimelineTrackingSeries[]>();
+
 function applyTimelineFigureData(figure: HTMLElement, model: TimelineModel) {
   figure.dataset.seriesKeys = model.keys;
-  figure.dataset.series = JSON.stringify(model.trackingSeries);
+  timelineSeries.set(figure, model.trackingSeries);
   figure.dataset.maxTime = String(model.maxTime);
   figure.dataset.maxTokens = String(model.maxTokens);
   figure.dataset.maxCost = String(model.maxCost);
@@ -868,8 +837,8 @@ function timelineChartHTML(model: TimelineModel): string {
           <defs data-timeline-defs>${timelineDefsHTML(model)}</defs>
           <g data-timeline-grid>${timelineGridHTML(model)}</g>
           <g data-timeline-plot>${timelinePlotHTML(model)}</g>
-          <text x="${TIMELINE_LEFT}" y="14" fill="#a1a1a1" font-size="9" letter-spacing="1.2">TOKENS</text>
-          <text data-timeline-cost-label x="${TIMELINE_WIDTH - TIMELINE_RIGHT}" y="14" text-anchor="end" fill="#a1a1a1" font-size="9" letter-spacing="1.2" ${model.hasKnownCosts ? "" : 'visibility="hidden"'}>COST (USD)</text>
+          <text x="${TIMELINE_LEFT}" y="14" fill="#a1a1a1" font-size="10" font-weight="500">Tokens</text>
+          <text data-timeline-cost-label x="${TIMELINE_WIDTH - TIMELINE_RIGHT}" y="14" text-anchor="end" fill="#a1a1a1" font-size="10" font-weight="500" ${model.hasKnownCosts ? "" : 'visibility="hidden"'}>Cost (USD)</text>
           <g data-timeline-crosshair visibility="hidden">
             <line data-timeline-crosshair-line x1="${TIMELINE_LEFT}" y1="${TIMELINE_TOP}" x2="${TIMELINE_LEFT}" y2="${TIMELINE_TOP + TIMELINE_PLOT_HEIGHT}" stroke="rgba(255,255,255,.55)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
             <g data-timeline-markers></g>
@@ -877,12 +846,12 @@ function timelineChartHTML(model: TimelineModel): string {
           <rect data-timeline-hitbox x="${TIMELINE_LEFT}" y="${TIMELINE_TOP}" width="${TIMELINE_PLOT_WIDTH}" height="${TIMELINE_PLOT_HEIGHT}" fill="transparent" style="pointer-events:all;cursor:crosshair"/>
         </svg>
       </div>
-      <div data-timeline-tooltip role="tooltip" class="pointer-events-none absolute z-20 hidden min-w-52 max-w-64 rounded-lg border border-[var(--color-line-hi)] bg-[var(--color-panel-hi)]/95 px-3 py-2.5 text-[10px] shadow-2xl backdrop-blur"></div>
+      <div data-timeline-tooltip role="tooltip" class="pointer-events-none absolute z-20 hidden min-w-52 max-w-64 rounded-lg border border-[var(--color-line-hi)] bg-[var(--color-panel-hi)]/95 px-3 py-2.5 text-[11px] shadow-2xl backdrop-blur"></div>
       <figcaption class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-line)] px-4 py-2.5">
         <ul data-timeline-legend class="flex flex-wrap gap-x-4 gap-y-1.5" role="list">${timelineLegendHTML(model)}</ul>
-        <span class="flex shrink-0 items-center gap-3 text-[10px] uppercase tracking-wider text-[var(--color-ink-faint)]">
-          <span class="flex items-center gap-1.5"><i class="block w-5 border-t-2 border-current"></i>tokens</span>
-          <span class="flex items-center gap-1.5"><i class="block w-5 border-t-2 border-dashed border-current"></i>cost</span>
+        <span class="flex shrink-0 items-center gap-3 text-[12px] text-[var(--color-ink-faint)]">
+          <span class="flex items-center gap-1.5"><i class="block w-5 border-t-2 border-current"></i>Tokens</span>
+          <span class="flex items-center gap-1.5"><i class="block w-5 border-t-2 border-dashed border-current"></i>Cost</span>
         </span>
       </figcaption>
     </figure>`;
@@ -916,16 +885,20 @@ export function mountMetricsTimeline(root: HTMLElement, results: SummaryResult[]
     return;
   }
 
+  const previous = timelineSeries.get(figure);
+  const labelsChanged = model.series.some((item, i) =>
+    item.label !== previous?.[i]?.label || item.color !== previous[i].color,
+  );
   applyTimelineFigureData(figure, model);
-  const defs = figure.querySelector("[data-timeline-defs]");
   const grid = figure.querySelector("[data-timeline-grid]");
   const plot = figure.querySelector("[data-timeline-plot]");
-  const legend = figure.querySelector("[data-timeline-legend]");
   const costLabel = figure.querySelector<SVGTextElement>("[data-timeline-cost-label]");
-  if (defs) defs.innerHTML = timelineDefsHTML(model);
+  if (labelsChanged) {
+    figure.querySelector("[data-timeline-defs]")!.innerHTML = timelineDefsHTML(model);
+    figure.querySelector("[data-timeline-legend]")!.innerHTML = timelineLegendHTML(model);
+  }
   if (grid) grid.innerHTML = timelineGridHTML(model);
   if (plot) plot.innerHTML = timelinePlotHTML(model);
-  if (legend) legend.innerHTML = timelineLegendHTML(model);
   if (costLabel) costLabel.setAttribute("visibility", model.hasKnownCosts ? "visible" : "hidden");
 
   // Refresh an open tooltip with the new samples at the same x-ratio.
@@ -975,14 +948,14 @@ function paintTimelineAtRatio(
 
   let series: TimelineTrackingSeries[];
   try {
-    series = JSON.parse(figure.dataset.series || "[]") as TimelineTrackingSeries[];
+    series = timelineSeries.get(figure) ?? JSON.parse(figure.dataset.series || "[]");
   } catch {
     return false;
   }
   const current = series
     .map((item) => ({
       ...item,
-      sample: [...item.samples].reverse().find((sample) => sample.tMs <= targetTime),
+      sample: item.samples.findLast((sample) => sample.tMs <= targetTime),
     }))
     .filter((item) => item.sample);
   if (!current.length) {
@@ -1002,18 +975,18 @@ function paintTimelineAtRatio(
     .map(({ color, sample }) => {
       const tokenY = top + plotHeight - (sample!.completionTokens / maxTokens) * plotHeight;
       const costY = top + plotHeight - (sample!.cost / maxCost) * plotHeight;
-      return `<circle cx="${chartX}" cy="${tokenY}" r="4" fill="${color}" stroke="#0f0f0f" stroke-width="2"/>${sample!.costKnown ? `<circle cx="${chartX}" cy="${costY}" r="3.5" fill="#0f0f0f" stroke="${color}" stroke-width="2"/>` : ""}`;
+      return `<circle cx="${chartX}" cy="${tokenY}" r="4" fill="${color}" stroke="#0a0a0a" stroke-width="2"/>${sample!.costKnown ? `<circle cx="${chartX}" cy="${costY}" r="3.5" fill="#0a0a0a" stroke="${color}" stroke-width="2"/>` : ""}`;
     })
     .join("");
   crosshair.setAttribute("visibility", "visible");
   tooltip.innerHTML = `
-      <div class="mb-2 font-mono text-[10px] text-[var(--color-ink-faint)]">${fmtDur(targetTime)} after first response</div>
+      <div class="mb-2 text-[11px] tabular-nums text-[var(--color-ink-faint)]">${fmtDur(targetTime)} after first response</div>
       <div class="space-y-1.5">${current
         .map(
           ({ label, color, sample }) => `
             <div>
               <div class="flex items-center gap-1.5 text-[var(--color-ink)]"><span class="size-1.5 rounded-full" style="background:${color}"></span><span class="max-w-44 truncate">${esc(label)}</span></div>
-              <div class="ml-3 mt-0.5 font-mono text-[var(--color-ink-dim)]">${fmtInt(sample!.completionTokens)} tokens · ${sample!.costKnown ? fmtCost(sample!.cost) : "cost —"}${sample!.estimated ? " est." : ""}</div>
+              <div class="ml-3 mt-0.5 tabular-nums text-[var(--color-ink-dim)]">${fmtInt(sample!.completionTokens)} tokens · ${sample!.costKnown ? fmtCost(sample!.cost) : "cost —"}${sample!.estimated ? " est." : ""}</div>
             </div>`,
         )
         .join("")}</div>`;
@@ -1071,23 +1044,23 @@ export function renderBattleInsights(results: SummaryResult[]): string {
   const fastestStream = completed.length
     ? completed.reduce((a, b) => (throughput(b) > throughput(a) ? b : a))
     : null;
-  const insight = (icon: string, label: string, value: string, color: string) => `
+  const insight = (icon: string, label: string, value: string) => `
     <div class="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-3">
-      <div class="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[var(--color-ink-faint)]">${svg(icon, `size-3.5 ${color}`)}${label}</div>
-      <div class="mt-1.5 font-mono text-[15px] tabular-nums text-[var(--color-ink)]">${value}</div>
+      <div class="flex items-center gap-1.5 text-[12px] text-[var(--color-ink-faint)]">${svg(icon, "size-3.5")}${label}</div>
+      <div class="mt-2 font-pixel text-[18px] leading-none text-[var(--color-ink)]">${value}</div>
     </div>`;
   return `
     <div class="p-4">
-      <div class="mb-3 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--color-ink-faint)]">Battle at a glance</div>
+      <div class="mb-3 text-[13px] font-medium text-[var(--color-ink)]">Battle at a glance</div>
       <div class="grid grid-cols-2 gap-2">
-        ${insight("i-clock", "wall time", fmtDur(wallTime), "text-sky-400")}
-        ${insight("i-up", "output", fmtInt(totalTokens), "text-emerald-400")}
-        ${insight("i-coin", "total cost", knownCosts.length ? fmtCost(totalCost) : "—", "text-yellow-400")}
-        ${insight("i-hash", "models", String(active.length), "text-violet-400")}
+        ${insight("i-clock", "Wall time", fmtDur(wallTime))}
+        ${insight("i-up", "Output", fmtInt(totalTokens))}
+        ${insight("i-coin", "Total cost", knownCosts.length ? fmtCost(totalCost) : "—")}
+        ${insight("i-hash", "Models", String(active.length))}
       </div>
       <div class="mt-4 space-y-2 border-t border-[var(--color-line)] pt-3">
-        ${fastest ? `<div class="flex items-center justify-between gap-3 text-[10px]"><span class="text-[var(--color-ink-faint)]">Fastest finish</span><span class="max-w-36 truncate text-right text-[var(--color-ink)]">${esc(fastest.label)}</span></div>` : ""}
-        ${fastestStream ? `<div class="flex items-center justify-between gap-3 text-[10px]"><span class="text-[var(--color-ink-faint)]">Best throughput</span><span class="max-w-36 truncate text-right text-[var(--color-ink)]">${esc(fastestStream.label)}</span></div>` : ""}
+        ${fastest ? `<div class="flex items-center justify-between gap-3 text-[12px]"><span class="text-[var(--color-ink-faint)]">Fastest finish</span><span class="max-w-36 truncate text-right text-[var(--color-ink)]">${esc(fastest.label)}</span></div>` : ""}
+        ${fastestStream ? `<div class="flex items-center justify-between gap-3 text-[12px]"><span class="text-[var(--color-ink-faint)]">Best throughput</span><span class="max-w-36 truncate text-right text-[var(--color-ink)]">${esc(fastestStream.label)}</span></div>` : ""}
       </div>
     </div>`;
 }
@@ -1124,16 +1097,16 @@ export function renderBattleSummary(results: SummaryResult[]): string {
   if (!results.length) return "";
   const winners = comparisonWinners(results);
   return `
-    <table class="w-full min-w-[760px] border-collapse text-left text-[11px]">
-      <thead class="text-[10px] uppercase tracking-[0.14em] text-[var(--color-ink-faint)]">
+    <table class="w-full min-w-[760px] border-collapse text-left text-[13px]">
+      <thead class="text-[12px] text-[var(--color-ink-faint)]">
         <tr>
-          <th class="px-4 py-2 font-normal">model</th>
-          <th class="px-3 py-2 font-normal">total</th>
-          <th class="px-3 py-2 font-normal">TTFT</th>
-          <th class="px-3 py-2 font-normal">generation</th>
-          <th class="px-3 py-2 font-normal">tokens/s</th>
-          <th class="px-3 py-2 font-normal">output</th>
-          <th class="px-3 py-2 font-normal">cost</th>
+          <th class="h-10 px-4 font-medium">Model</th>
+          <th class="h-10 px-3 font-medium">Total</th>
+          <th class="h-10 px-3 font-medium">TTFT</th>
+          <th class="h-10 px-3 font-medium">Generation</th>
+          <th class="h-10 px-3 font-medium">Tokens/s</th>
+          <th class="h-10 px-3 font-medium">Output</th>
+          <th class="h-10 px-3 font-medium">Cost</th>
         </tr>
       </thead>
       <tbody>
@@ -1145,28 +1118,28 @@ export function renderBattleSummary(results: SummaryResult[]): string {
             const badges = (winners.get(result.key) || [])
               .map(
                 (label) =>
-                  `<span class="rounded-md bg-[var(--color-accent)]/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[var(--color-accent)]">${label}</span>`,
+                  `<span class="whitespace-nowrap rounded-full border border-[var(--color-line-hi)] px-2 py-0.5 text-[11px] text-[var(--color-ink-dim)]">${label.charAt(0).toUpperCase()}${label.slice(1)}</span>`,
               )
               .join("");
             return `
               <tr class="border-t border-[var(--color-line)] ${ok ? "" : "text-red-400/80"}">
-                <td class="px-4 py-2.5">
+                <td class="px-4 py-3">
                   <div class="flex min-w-[15rem] items-center gap-2">
                     ${result.concealed ? "" : modelBadge(result.provider, result.id)}
-                    <span class="max-w-[16rem] truncate text-[var(--color-ink)]"${result.concealed ? "" : ` title="${esc(result.key)}"`}>${esc(result.label)}</span>
-                    ${result.cached ? `<span class="rounded-md border border-[var(--color-line)] px-1.5 py-0.5 text-[10px] uppercase text-[var(--color-ink-faint)]">cached</span>` : ""}
+                    <span class="max-w-[16rem] truncate font-medium text-[var(--color-ink)]"${result.concealed ? "" : ` title="${esc(result.key)}"`}>${esc(result.label)}</span>
+                    ${result.cached ? `<span class="rounded-full border border-[var(--color-line-hi)] px-2 py-0.5 text-[11px] text-[var(--color-ink-faint)]">Cached</span>` : ""}
                     ${badges}
                   </div>
                 </td>
                 ${
                   ok
-                    ? `<td class="px-3 py-2.5 font-mono tabular-nums">${fmtDur(result.durationMs)}</td>
-                       <td class="px-3 py-2.5 font-mono tabular-nums">${result.ttftMs ? fmtDur(result.ttftMs) : "—"}</td>
-                       <td class="px-3 py-2.5 font-mono tabular-nums">${fmtDur(gen)}</td>
-                       <td class="px-3 py-2.5 font-mono tabular-nums">${fmtRate(rate)}</td>
-                       <td class="px-3 py-2.5 font-mono tabular-nums">${fmtInt(result.completionTokens)}${result.usageEstimated ? " est." : ""}</td>
-                       <td class="px-3 py-2.5 font-mono tabular-nums">${fmtCost(result.cost, result.costKnown !== false)}${result.usageEstimated && result.costKnown !== false ? " est." : ""}</td>`
-                    : `<td class="px-3 py-2.5" colspan="6">${result.state}</td>`
+                    ? `<td class="px-3 py-3 tabular-nums text-[var(--color-ink-dim)]">${fmtDur(result.durationMs)}</td>
+                       <td class="px-3 py-3 tabular-nums text-[var(--color-ink-dim)]">${result.ttftMs ? fmtDur(result.ttftMs) : "—"}</td>
+                       <td class="px-3 py-3 tabular-nums text-[var(--color-ink-dim)]">${fmtDur(gen)}</td>
+                       <td class="px-3 py-3 tabular-nums text-[var(--color-ink-dim)]">${fmtRate(rate)}</td>
+                       <td class="px-3 py-3 tabular-nums text-[var(--color-ink-dim)]">${fmtInt(result.completionTokens)}${result.usageEstimated ? " est." : ""}</td>
+                       <td class="px-3 py-3 tabular-nums text-[var(--color-ink-dim)]">${fmtCost(result.cost, result.costKnown !== false)}${result.usageEstimated && result.costKnown !== false ? " est." : ""}</td>`
+                    : `<td class="px-3 py-3" colspan="6">${result.state === "error" ? "Failed" : result.state === "streaming" ? "Streaming…" : result.state === "loading" ? "Waiting…" : result.state}</td>`
                 }
               </tr>`;
           })

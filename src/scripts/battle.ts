@@ -8,6 +8,7 @@ import {
   loadHistory,
   saveHistory,
   doneContentHTML,
+  highlightVisibleCode,
   openHardenedPreview,
   statsRowHTML,
   esc,
@@ -22,7 +23,12 @@ import {
   installMetricTooltips,
   installTimelineTracking,
   installPreviewFade,
+  installStickyHeaderOffset,
+  pressKeycap,
+  refreshToggleCheck,
+  refreshToolbarToggle,
   restartPreview,
+  siteOverlayOpen,
   SCROLLLINK_KEY,
   type ViewMode,
   type Battle,
@@ -37,9 +43,7 @@ const VIEW_KEY = "ab:view";
 installMetricTooltips();
 installTimelineTracking();
 installPreviewFade();
-
-// Fetch the formatter/highlighter chunk in parallel with the battle itself.
-const codeRender = import("./code-render");
+installStickyHeaderOffset();
 
 const id = new URLSearchParams(location.search).get("id") || "";
 const localBattle = getBattle(id);
@@ -66,24 +70,19 @@ if (!battle) {
   const view = $("#battle-view");
   view.classList.remove("hidden");
   view.classList.add("flex");
-  await initBattle(battle);
+  initBattle(battle);
 }
 
-type V = HistoryResult & { codeHtml: string };
-
-async function initBattle(b: Battle) {
-  const { highlightCode } = await codeRender;
+function initBattle(b: Battle) {
   const activatedPreviews = new Set<string>();
   $("#battle-when").textContent = fmtWhen(b.ts);
   const promptEl = $("#battle-prompt");
   if (b.prompt) promptEl.textContent = b.prompt;
   else promptEl.innerHTML = `<span class="text-[var(--color-ink-faint)]">(empty prompt)</span>`;
 
-  // Re-derive the formatted + highlighted code for each saved result.
-  const views: V[] = b.results.map((r) => {
+  const views: HistoryResult[] = b.results.map((r) => {
     const code = r.code || (r.state === "done" ? extractCode(r.raw) : "");
-    const codeHtml = code ? highlightCode(code) : "";
-    return { ...r, code, codeHtml };
+    return { ...r, code };
   });
   const keyOf = (result: HistoryResult) =>
     result.key || `${result.provider || "openrouter"}::${result.id}`;
@@ -181,7 +180,7 @@ async function initBattle(b: Battle) {
     renderAll();
   }
 
-  // Winner highlights (same logic as the arena).
+  // Winner highlights (same logic as the playground).
   const done = views.filter((v) => v.state === "done");
   const best = new Map<string, Record<string, boolean>>();
   if (done.length >= 2) {
@@ -192,7 +191,7 @@ async function initBattle(b: Battle) {
       : null;
     const ttft = done.reduce((a, c) => ((c.ttftMs || Infinity) < (a.ttftMs || Infinity) ? c : a));
     const gen = done.reduce((a, c) => ((c.genMs || Infinity) < (a.genMs || Infinity) ? c : a));
-    const rate = (r: V) => r.completionTokens / (r.genMs || r.durationMs || 1);
+    const rate = (r: HistoryResult) => r.completionTokens / (r.genMs || r.durationMs || 1);
     const tput = done.reduce((a, c) => (rate(c) > rate(a) ? c : a));
     for (const v of done)
       best.set(keyOf(v), {
@@ -233,8 +232,8 @@ async function initBattle(b: Battle) {
     $("#battle-insights").innerHTML = renderBattleInsights(summary);
   }
 
-  function cardHTML(v: V): string {
-    const dot = v.state === "error" ? "bg-red-500" : "bg-emerald-400";
+  function cardHTML(v: HistoryResult): string {
+    const dot = v.state === "error" ? "bg-red-500" : "bg-[var(--up)]";
     const hasCode = v.state === "done" && !!v.code;
     const label = displayLabel(v);
     const resultContent =
@@ -281,11 +280,11 @@ async function initBattle(b: Battle) {
           <span class="size-2 shrink-0 rounded-full ${dot}" aria-hidden="true"></span>
           <span class="sr-only">${v.state}</span>
           ${concealed() ? "" : modelBadge(v.provider, v.id)}
-          <span class="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--color-ink)]"${concealed() ? "" : ` title="${esc(v.id)}"`}>${esc(label)}</span>
-          ${hasCode ? `<button data-action="open" data-model="${esc(keyOf(v))}" aria-label="Open preview in a new tab" class="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-line)] hover:text-[var(--color-ink)]" title="open preview in new tab">${svg("i-expand", "size-4")}</button>` : ""}
+          <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--color-ink)]"${concealed() ? "" : ` title="${esc(v.id)}"`}>${esc(label)}</span>
+          ${hasCode ? `<button data-action="open" data-model="${esc(keyOf(v))}" aria-label="Open preview in a new tab" class="grid size-7 place-items-center rounded-md text-[var(--color-ink-faint)] transition-colors hover:bg-[var(--color-panel-hi)] hover:text-[var(--color-ink)]" title="Open preview in a new tab">${svg("i-expand", "size-4")}</button>` : ""}
         </div>
         <div class="bg-[var(--color-panel)]">${stats}</div>
-        <div class="h-[clamp(20rem,50vh,38rem)] bg-[var(--color-surface)]">${content}</div>
+        <div class="h-[clamp(20rem,50vh,38rem)] grow bg-[var(--color-surface)]">${content}</div>
       </article>`;
   }
   const revealIcon = $("#reveal-models-icon");
@@ -300,16 +299,10 @@ async function initBattle(b: Battle) {
     // after leaving it.
     blindBtn.classList.remove("hidden");
     blindBtn.classList.add("flex");
-    blindBtn.classList.toggle("border-[var(--color-accent)]", blind);
-    blindBtn.classList.toggle("text-[var(--color-accent)]", blind);
-    blindBtn.classList.toggle("text-[var(--color-ink-dim)]", !blind);
+    refreshToolbarToggle(blindBtn, blind);
     blindBtn.setAttribute("aria-pressed", String(blind));
     blindIcon.setAttribute("href", blind ? "#i-eye-off" : "#i-eye");
-    blindCheck.classList.toggle("border-[var(--color-accent)]", blind);
-    blindCheck.classList.toggle("bg-[var(--color-accent)]", blind);
-    blindCheck.classList.toggle("text-black", blind);
-    blindCheck.classList.toggle("border-[var(--color-line-hi)]", !blind);
-    blindCheck.classList.toggle("text-transparent", !blind);
+    refreshToggleCheck(blindCheck, blind);
     revealBtn.classList.remove("hidden");
     revealBtn.classList.add("flex");
     revealBtn.setAttribute("aria-pressed", String(!identitiesHidden));
@@ -321,6 +314,7 @@ async function initBattle(b: Battle) {
   };
   const renderAll = () => {
     results.innerHTML = views.map(cardHTML).join("");
+    if (viewMode === "code" && isPublicBattle) highlightVisibleCode(results);
     renderSummary();
     refreshBlindUI();
   };
@@ -331,8 +325,9 @@ async function initBattle(b: Battle) {
   function refreshTabs() {
     viewControls.querySelectorAll<HTMLElement>(".view-tab").forEach((tab) => {
       const on = tab.dataset.mode === viewMode;
-      tab.classList.toggle("bg-[var(--color-panel-hi)]", on);
-      tab.classList.toggle("text-[var(--color-accent)]", on);
+      tab.classList.toggle("bg-[var(--bg-3)]", on);
+      tab.classList.toggle("text-[var(--color-ink)]", on);
+      tab.classList.toggle("shadow-[0_0_0_1px_var(--line-2)]", on);
       tab.classList.toggle("text-[var(--color-ink-dim)]", !on);
       tab.classList.toggle("hover:bg-[var(--color-panel-hi)]", !on);
       tab.classList.toggle("hover:text-[var(--color-ink)]", !on);
@@ -371,15 +366,9 @@ async function initBattle(b: Battle) {
   const scrollBtn = $("#scroll-link-btn");
   const scrollCheck = $("#scroll-link-check");
   function refreshScrollBtn() {
-    scrollBtn.classList.toggle("border-[var(--color-accent)]", scrollLink);
-    scrollBtn.classList.toggle("text-[var(--color-accent)]", scrollLink);
-    scrollBtn.classList.toggle("text-[var(--color-ink-dim)]", !scrollLink);
+    refreshToolbarToggle(scrollBtn, scrollLink);
     scrollBtn.setAttribute("aria-pressed", String(scrollLink));
-    scrollCheck.classList.toggle("border-[var(--color-accent)]", scrollLink);
-    scrollCheck.classList.toggle("bg-[var(--color-accent)]", scrollLink);
-    scrollCheck.classList.toggle("text-black", scrollLink);
-    scrollCheck.classList.toggle("border-[var(--color-line-hi)]", !scrollLink);
-    scrollCheck.classList.toggle("text-transparent", !scrollLink);
+    refreshToggleCheck(scrollCheck, scrollLink);
   }
   function toggleScrollLink() {
     scrollLink = !scrollLink;
@@ -441,7 +430,7 @@ async function initBattle(b: Battle) {
       const sp = btn.querySelector("span");
       if (sp) {
         const prev = sp.textContent;
-        sp.textContent = "copied";
+        sp.textContent = "Copied";
         setTimeout(() => (sp.textContent = prev), 1200);
       }
     } else if (btn.dataset.action === "save-code") {
@@ -452,7 +441,6 @@ async function initBattle(b: Battle) {
       const next = editor.value;
       if (!persistResultCode(keyOf(v), next)) return;
       v.code = next;
-      v.codeHtml = next ? highlightCode(next) : "";
       btn.hidden = true;
       play("success");
       const sp = btn.querySelector("span");
@@ -501,10 +489,14 @@ async function initBattle(b: Battle) {
     if (hasUnsavedCode()) e.preventDefault();
   });
   document.addEventListener("keydown", (e) => {
+    // The site header's sign-in sheet / account menu own the keyboard while
+    // open (Escape closes them instead of leaving the page).
+    if (siteOverlayOpen()) return;
     if (e.key === "Escape") {
-      // While typing, Escape only leaves the field — same as the arena.
+      // While typing, Escape only leaves the field — same as the playground.
       if (isTyping(e.target)) return (e.target as HTMLElement).blur();
-      location.href = "/";
+      pressKeycap("Esc");
+      location.href = "/playground";
       return;
     }
     if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -517,6 +509,7 @@ async function initBattle(b: Battle) {
     const fn = map[e.key.toLowerCase()];
     if (fn) {
       e.preventDefault();
+      pressKeycap(e.key);
       fn();
     }
   });
