@@ -1,0 +1,206 @@
+{
+  "$comment": "Prompts and models for `pnpm record` (scripts/record.mjs). Model ids are OpenRouter ids: confirm them at https://openrouter.ai/models before recording. A prompt without `system` uses defaults.system[kind] (visual = the arena default system prompt; text = none).",
+  "defaults": {
+    "system": {
+      "visual": "You are competing in a head-to-head build challenge. Another AI receives the EXACT same request, and your answer is judged against theirs on quality, polish and correctness.\n\nRespond in TWO parts, in this exact order:\n\n1. A SHORT answer: 2-4 sentences describing your approach and any notable decisions. No fluff, no headings.\n\n2. The complete solution as ONE self-contained HTML document inside a single ```html fenced code block. This document MUST:\n   - Start with <!doctype html> and include <html>, <head> and <body>.\n   - Prefer CSS in one <style> tag in the <head> (external stylesheets from trusted CDNs are fine when needed).\n   - Prefer JavaScript in <script> tags (vanilla JS, no build step). You MAY load libraries from reputable CDNs (e.g. three.js, p5.js, charting libs via jsDelivr, unpkg, esm.sh, cdnjs) with <script src=\"…\"> or ES module imports.\n   - Keep network usage limited to loading those libraries and any assets the demo truly needs (textures, fonts, images). Prefer data: URIs for small assets when practical.\n   - Use inline SVG instead of icon fonts when a simple icon is enough.\n   - Be polished, responsive, accessible and immediately runnable.\n\nOutput ONLY the short answer followed by the single ```html block. Write nothing after the closing fence.",
+      "text": null
+    }
+  },
+  "models": [
+    {
+      "id": "anthropic/claude-opus-5.5",
+      "label": "Claude Opus 5.5"
+    },
+    {
+      "id": "openai/gpt-6.1-sol",
+      "label": "GPT-6.1 Sol"
+    },
+    {
+      "id": "google/gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash"
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.5",
+      "label": "Claude Sonnet 5.5"
+    },
+    {
+      "id": "openai/gpt-6-astra",
+      "label": "GPT-6 Astra"
+    },
+    {
+      "id": "deepseek/deepseek-v4-pro",
+      "label": "DeepSeek V4 Pro"
+    },
+    {
+      "id": "moonshotai/kimi-k3",
+      "label": "Kimi K3"
+    },
+    {
+      "id": "x-ai/grok-4.7",
+      "label": "Grok 4.7"
+    }
+  ],
+  "prompts": [
+    {
+      "slug": "coffee-subscription-pricing",
+      "title": "Coffee subscription pricing",
+      "kind": "visual",
+      "category": "landing",
+      "prompt": "Build a pricing page for a specialty coffee subscription. Three plans (one bag a month, two bags a month, roaster’s choice), a monthly/annual billing toggle that updates the prices, a short FAQ and a clear call to action. Warm, premium feel. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "wavefold-synth-landing",
+      "title": "Wavefold synth landing",
+      "kind": "visual",
+      "category": "landing",
+      "prompt": "Create a landing page for “Wavefold”, a boutique hardware synthesizer. Hero with a striking waveform visual, a feature grid, a spec sheet and a preorder call to action. Make it feel like a premium instrument brand. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "devconf-landing",
+      "title": "JS conference landing",
+      "kind": "visual",
+      "category": "landing",
+      "prompt": "Design a landing page for a fictional two-day JavaScript conference in Madrid: hero with date and venue, a live countdown, a speakers grid, a tabbed schedule for both days, ticket tiers and an FAQ. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "terminal-portfolio",
+      "title": "Terminal portfolio",
+      "kind": "visual",
+      "category": "landing",
+      "prompt": "Build a developer portfolio that looks and works like a terminal. Support the commands help, about, projects, skills, contact and clear, with command history (arrow keys), tab completion and a blinking cursor. Clicking a project name opens a styled card. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "neon-snake",
+      "title": "Neon Snake",
+      "kind": "visual",
+      "category": "game",
+      "prompt": "Make a Snake game with a neon synthwave look: glowing trails, increasing speed, score and high score (localStorage), pause with Space, and swipe controls on mobile. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "breakout-power-ups",
+      "title": "Breakout with power-ups",
+      "kind": "visual",
+      "category": "game",
+      "prompt": "Create a Breakout / Arkanoid game on a canvas: 5 rows of bricks, paddle controlled by mouse, touch and arrow keys, 3 lives, and at least three power-ups (wider paddle, multi-ball, slow ball) that drop from broken bricks. Add particles when bricks break. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "tetris",
+      "title": "Tetris",
+      "kind": "visual",
+      "category": "game",
+      "prompt": "Implement a playable Tetris: 7-bag randomizer, ghost piece, hold piece, next-piece preview, line clear animation, levels that speed up, and keyboard controls shown on screen. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "solar-system-3d",
+      "title": "3D solar system",
+      "kind": "visual",
+      "category": "3d",
+      "prompt": "Build an interactive 3D solar system with three.js loaded as ES modules from a CDN (pin the version, e.g. an importmap pointing to jsDelivr): the Sun and eight planets with relative sizes, orbits drawn as rings, orbit controls, a speed slider, and clicking a planet shows a small info panel. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "voxel-island",
+      "title": "Voxel island",
+      "kind": "visual",
+      "category": "3d",
+      "prompt": "Generate a procedural voxel island with three.js loaded as ES modules from a CDN (pin the version, e.g. an importmap pointing to jsDelivr): noise-based terrain with sand, grass, rock and snow, animated water, a few voxel trees and a day/night cycle that changes the lighting. Orbit controls and a regenerate button. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "rubiks-cube-3d",
+      "title": "Rubik’s cube",
+      "kind": "visual",
+      "category": "3d",
+      "prompt": "Create an interactive 3x3 Rubik’s cube with three.js loaded as ES modules from a CDN (pin the version, e.g. an importmap pointing to jsDelivr): drag to rotate the view, buttons (and keys) to turn each face with smooth animation, a scramble button and a solved-state check. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "night-city-3d",
+      "title": "Procedural night city",
+      "kind": "visual",
+      "category": "3d",
+      "prompt": "Generate a procedural 3D city at night with three.js loaded as ES modules from a CDN (pin the version, e.g. an importmap pointing to jsDelivr): a street grid with buildings of varied heights and lit windows, car headlights and taillights moving along the streets, light fog and a moon. The camera slowly orbits on its own until the user takes over with orbit controls. Add a regenerate button. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "lighthouse-at-night",
+      "title": "Lighthouse at night",
+      "kind": "visual",
+      "category": "svg",
+      "prompt": "Draw a lighthouse at night as a detailed inline SVG illustration: starry sky, moon, sea with reflections, rocks and a light beam sweeping across the scene. Use SVG/CSS animation for the beam and the waves. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "pelican-bicycle",
+      "title": "Pelican riding a bicycle",
+      "kind": "visual",
+      "category": "svg",
+      "prompt": "Generate an SVG of a pelican riding a bicycle. Make the bicycle mechanically plausible and the pelican recognisable, then animate the pedals and wheels. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "how-https-works",
+      "title": "How HTTPS works",
+      "kind": "visual",
+      "category": "animation",
+      "prompt": "Create an animated infographic that explains how HTTPS keeps your data private between a browser and a server. Give it a clear title and break the idea into 4–6 sequenced steps (for example: connect, hello, certificate check, key exchange, encrypted data), each with a short label and a one- or two-sentence caption. Show the browser, the server and an eavesdropper in between, with keys, a padlock and messages travelling across the wire. Reveal the steps in order with animation: auto-play as a loop, with play/pause and previous/next step controls, and highlight the current step. Design it for a desktop viewport. Use only HTML, CSS, inline SVG and JavaScript — no external images. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "how-neural-networks-learn",
+      "title": "How a neural network learns",
+      "kind": "visual",
+      "category": "animation",
+      "prompt": "Create an animated infographic that explains how a neural network learns. Give it a clear title and break the idea into 4–6 sequenced steps (for example: input, forward pass, loss, backpropagation, weight update, repeat), each with a short label and a one- or two-sentence caption. Show a small network of nodes and weighted connections where signals flow forward, the error flows back and the connection weights visibly change. Reveal the steps in order with animation: auto-play as a loop, with play/pause and previous/next step controls, and highlight the current step. Design it for a desktop viewport. Use only HTML, CSS, inline SVG and JavaScript — no external images. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "compound-interest-30-years",
+      "title": "Compound interest in 30 years",
+      "kind": "visual",
+      "category": "animation",
+      "prompt": "Create an animated infographic that explains how compound interest grows $10,000 at 7% a year over 30 years. Give it a clear title and break the idea into 4–6 sequenced steps (for example: the deposit, the first year of interest, interest on interest, the doubling time, the gap with simple interest, the final total), each with a short label and a one- or two-sentence caption. Draw a chart that grows year by year, compares compound vs. simple interest and annotates the key moments with real numbers. Reveal the steps in order with animation: auto-play as a loop, with play/pause and previous/next step controls, and highlight the current step. Design it for a desktop viewport. Use only HTML, CSS, inline SVG and JavaScript — no external images. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "how-the-heart-pumps",
+      "title": "How the heart pumps blood",
+      "kind": "visual",
+      "category": "animation",
+      "prompt": "Create an animated infographic that explains how the human heart pumps blood. Give it a clear title and break the idea into 4–6 sequenced steps (for example: blood returns, atria fill, ventricles fill, ventricles contract, blood leaves to the lungs and the body), each with a short label and a one- or two-sentence caption. Show a simplified heart with its four chambers and valves, oxygen-poor blood in blue and oxygen-rich blood in red flowing through each phase of a heartbeat. Reveal the steps in order with animation: auto-play as a loop, with play/pause and previous/next step controls, and highlight the current step. Design it for a desktop viewport. Use only HTML, CSS, inline SVG and JavaScript — no external images. Return ONE self-contained HTML file."
+    },
+    {
+      "slug": "strawberry-rs",
+      "title": "Count the r’s in strawberry",
+      "kind": "text",
+      "category": "classic",
+      "prompt": "How many r’s are in the word strawberry?"
+    },
+    {
+      "slug": "nine-eleven-vs-nine-nine",
+      "title": "9.11 vs 9.9",
+      "kind": "text",
+      "category": "classic",
+      "prompt": "Which is bigger: 9.11 or 9.9?"
+    },
+    {
+      "slug": "farmer-goat-river",
+      "title": "Farmer and goat river crossing",
+      "kind": "text",
+      "category": "classic",
+      "prompt": "A farmer and a goat need to cross a river. The boat fits both. How do they cross?"
+    },
+    {
+      "slug": "haiku-about-recursion",
+      "title": "Haiku about recursion",
+      "kind": "text",
+      "category": "classic",
+      "prompt": "Write a haiku about recursion."
+    },
+    {
+      "slug": "knights-and-knaves",
+      "title": "Knights and knaves",
+      "kind": "text",
+      "category": "classic",
+      "prompt": "On an island, knights always tell the truth and knaves always lie. You meet A, B and C. A says: “B is a knave.” B says: “A and C are the same type.” What is C? Explain briefly."
+    },
+    {
+      "slug": "words-in-your-answer",
+      "title": "Words in your answer",
+      "kind": "text",
+      "category": "classic",
+      "prompt": "How many words are in your answer to this question?"
+    }
+  ]
+}

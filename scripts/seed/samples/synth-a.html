@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavefold</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --bg: #07060f; --cy: #3ff7ff; --mg: #ff3fd2; --yl: #ffe14f; --dim: #8c88b0; --line: #1f1b38; }
+  body {
+    background: radial-gradient(900px 500px at 75% 30%, #1a0f3a 0%, transparent 60%), var(--bg);
+    color: #ece9ff; font-family: "Avenir Next", Futura, ui-sans-serif, sans-serif;
+    min-height: 100vh; overflow-x: hidden; position: relative;
+  }
+  .mono { font-family: ui-monospace, Menlo, monospace; }
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 64px; position: relative; z-index: 2; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .32em; font-size: 15px; }
+  .links { display: flex; gap: 34px; font-size: 12px; letter-spacing: .14em; color: var(--dim); text-transform: uppercase; }
+  .dl { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; padding: 10px 16px; border: 1px solid var(--cy); color: var(--cy); box-shadow: 0 0 16px rgba(63,247,255,.35), inset 0 0 12px rgba(63,247,255,.15); }
+  .hero { display: grid; grid-template-columns: 1fr 600px; gap: 48px; align-items: center; padding: 34px 64px 0; position: relative; z-index: 2; }
+  .tag { font-size: 11px; letter-spacing: .2em; color: var(--mg); text-transform: uppercase; }
+  .tag::before { content: "● "; text-shadow: 0 0 8px var(--mg); }
+  h1 { font-size: 66px; line-height: .98; font-weight: 800; letter-spacing: -.02em; margin: 18px 0 20px; font-style: italic; }
+  h1 span { color: transparent; -webkit-text-stroke: 1.5px var(--cy); text-shadow: 0 0 22px rgba(63,247,255,.45); }
+  .lede { color: var(--dim); font-size: 17px; line-height: 1.6; max-width: 470px; }
+  .ctas { display: flex; gap: 14px; margin-top: 30px; }
+  .b1 { background: linear-gradient(90deg, var(--mg), #9d4bff); color: #fff; padding: 15px 24px; font-weight: 700; font-size: 14px; letter-spacing: .04em; box-shadow: 0 0 32px rgba(255,63,210,.45); }
+  .b2 { padding: 15px 22px; font-size: 14px; color: #ece9ff; border: 1px solid #3a3466; display: flex; gap: 10px; align-items: center; }
+  .b2 i { font-style: normal; color: var(--cy); font-size: 11px; }
+  .stats { display: flex; gap: 28px; margin-top: 34px; font-size: 11px; color: var(--dim); letter-spacing: .08em; }
+  .stats b { display: block; color: var(--yl); font-size: 20px; letter-spacing: 0; text-shadow: 0 0 12px rgba(255,225,79,.4); }
+  .scope { background: linear-gradient(#141128, #0b0918); border: 1px solid #2c2650; border-radius: 14px; padding: 16px; box-shadow: 0 40px 80px -30px #000, 0 0 0 6px #0f0c20, 0 0 60px -10px rgba(63,247,255,.25); }
+  .bar { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .14em; color: var(--dim); padding: 0 4px 12px; }
+  .bar i { font-style: normal; color: var(--cy); }
+  .screen { border-radius: 8px; overflow: hidden; background: radial-gradient(ellipse at center, #08221f 0%, #030a0a 80%); display: block; }
+  .knobs { display: flex; gap: 22px; justify-content: space-between; padding: 14px 6px 2px; }
+  .k { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 9px; letter-spacing: .14em; color: var(--dim); }
+  .k div { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #3a3560, #14112a); border: 1px solid #39336a; position: relative; }
+  .k div::after { content: ""; position: absolute; left: 50%; top: 4px; width: 2px; height: 10px; background: var(--cy); box-shadow: 0 0 6px var(--cy); transform-origin: 50% 13px; transform: translateX(-50%) rotate(var(--r)); }
+  .feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin: 54px 64px 0; background: var(--line); border: 1px solid var(--line); position: relative; z-index: 2; }
+  .f { background: rgba(7,6,15,.85); padding: 22px 24px; }
+  .f h3 { font-size: 15px; margin-bottom: 6px; letter-spacing: .02em; }
+  .f p { font-size: 13px; color: var(--dim); line-height: 1.55; }
+  .f .n { font-size: 10px; color: var(--mg); letter-spacing: .2em; margin-bottom: 10px; }
+  .horizon { position: absolute; left: 0; right: 0; bottom: 0; height: 260px; z-index: 1; opacity: .55; }
+</style>
+</head>
+<body>
+  <svg class="horizon" viewBox="0 0 1280 260" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="hz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3fd2" stop-opacity="0"/><stop offset="1" stop-color="#ff3fd2" stop-opacity=".7"/></linearGradient></defs>
+    <g stroke="url(#hz)" stroke-width="1" fill="none">
+      <path d="M0 40H1280M0 62H1280M0 92H1280M0 132H1280M0 186H1280M0 258H1280"/>
+      <path d="M640 0L640 260M640 0L420 260M640 0L200 260M640 0L-40 260M640 0L860 260M640 0L1080 260M640 0L1320 260M640 0L-300 260M640 0L1580 260"/>
+    </g>
+  </svg>
+
+  <nav>
+    <div class="logo">
+      <svg width="28" height="18" viewBox="0 0 28 18" style="filter:drop-shadow(0 0 4px #3ff7ff)"><path d="M1 9 5 2 9 9 6 15 12 3 16 15 13 9 19 2 23 9 27 9" stroke="#3ff7ff" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>
+      WAVEFOLD
+    </div>
+    <div class="links mono"><span>Engine</span><span>Presets</span><span>Pricing</span><span>Manual</span></div>
+    <div class="dl mono">Download</div>
+  </nav>
+
+  <section class="hero">
+    <div>
+      <div class="tag mono">v2.0 — west-coast synthesis, reborn</div>
+      <h1>Bend sound<br>until it <span>sings.</span></h1>
+      <p class="lede">A polyphonic folding synthesizer for macOS, Windows and iPad. Push a sine past its limits and hear it bloom into bright, living harmonics.</p>
+      <div class="ctas">
+        <div class="b1">Download free trial</div>
+        <div class="b2"><i>▶</i>Hear the demo</div>
+      </div>
+      <div class="stats mono">
+        <div><b>128</b>VOICES</div>
+        <div><b>0.8ms</b>LATENCY</div>
+        <div><b>600+</b>PRESETS</div>
+        <div><b>AU·VST3·CLAP</b>FORMATS</div>
+      </div>
+    </div>
+
+    <div class="scope">
+      <div class="bar mono"><span>CH1 <i>FOLD 2.6×</i></span><span>CH2 <i style="color:#ff3fd2">SYM 0.4</i></span><span>440.0 Hz</span></div>
+      <svg class="screen" viewBox="0 0 560 300" width="100%">
+        <defs>
+          <pattern id="g" width="56" height="50" patternUnits="userSpaceOnUse"><path d="M56 0V50H0" fill="none" stroke="#0f3b37" stroke-width="1"/></pattern>
+          <filter id="glow" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <rect width="560" height="300" fill="url(#g)"/>
+        <path d="M0 150H560M280 0V300" stroke="#16524c" stroke-dasharray="2 4"/>
+        <g fill="none" stroke-linejoin="round" filter="url(#glow)" transform="translate(0 15)">
+          <path stroke="#3ff7ff" stroke-width="2.4" d="M0 130 10 78 20 52 30 96 40 133 50 161 60 178 70 184 80 178 90 161 100 133 110 96 120 52 130 78 140 130 150 182 160 208 170 164 180 127 190 99 200 82 210 76 220 82 230 99 240 127 250 164 260 208 270 182 280 130 290 78 300 52 310 96 320 133 330 161 340 178 350 184 360 178 370 161 380 133 390 96 400 52 410 78 420 130 430 182 440 208 450 164 460 127 470 99 480 82 490 76 500 82 510 99 520 127 530 164 540 208 550 182 560 130"/>
+          <path stroke="#ff3fd2" stroke-width="1.8" opacity=".9" d="M0 168 10 191 21 211 31 207 41 194 52 187 62 183 73 185 83 192 93 203 104 216 114 196 124 174 135 149 145 144 156 171 166 199 176 208 187 182 197 159 207 139 218 143 228 156 239 163 249 167 259 165 270 158 280 147 290 134 301 154 311 176 321 201 332 206 342 179 353 151 363 142 373 168 384 191 394 211 404 207 415 194 425 187 436 183 446 185 456 192 467 203 477 216 487 196 498 174 508 149 519 144 529 171 539 199 550 208 560 182"/>
+          <path stroke="#ffe14f" stroke-width="1.2" opacity=".55" d="M0 240Q35 205 70 240T140 240T210 240T280 240T350 240T420 240T490 240T560 240"/>
+        </g>
+      </svg>
+      <div class="knobs mono">
+        <div class="k"><div style="--r:-60deg"></div>DRIVE</div>
+        <div class="k"><div style="--r:40deg"></div>FOLD</div>
+        <div class="k"><div style="--r:-10deg"></div>SYMMETRY</div>
+        <div class="k"><div style="--r:95deg"></div>CUTOFF</div>
+        <div class="k"><div style="--r:-120deg"></div>RES</div>
+        <div class="k"><div style="--r:20deg"></div>SPREAD</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="feats">
+    <div class="f"><div class="n mono">01 / FOLD ENGINE</div><h3>Six-stage analog-modeled folder</h3><p>Zero-delay feedback circuits, 8× oversampled so harmonics stay crisp.</p></div>
+    <div class="f"><div class="n mono">02 / MOD MATRIX</div><h3>Drag anything onto anything</h3><p>32 slots, audio-rate LFOs, per-voice envelopes. No cables needed.</p></div>
+    <div class="f"><div class="n mono">03 / MPE READY</div><h3>Played, not programmed</h3><p>Slide, pressure and lift map straight to fold depth on any MPE controller.</p></div>
+  </section>
+</body>
+</html>

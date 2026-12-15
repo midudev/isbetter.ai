@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Procedural Voxel Island</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Courier New", monospace; }
+  canvas { display: block; cursor: grab; }
+  #ui {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: rgba(20, 20, 30, .7);
+    padding: 8px 12px;
+    border: 2px solid #fff;
+    color: #fff;
+  }
+  #ui button {
+    font-family: inherit;
+    font-size: 14px;
+    background: #3a7d44;
+    color: #fff;
+    border: 2px solid #fff;
+    padding: 6px 12px;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 #000;
+  }
+  #ui button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+  #ui .gray { background: #555; }
+  #clock { min-width: 120px; text-align: center; font-weight: bold; }
+  #tip { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.7); font-size: 12px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <button class="gray" id="left">⟲</button>
+  <button id="regen">🎲 Regenerate</button>
+  <button class="gray" id="right">⟳</button>
+  <span id="clock">☀ 12:00</span>
+</div>
+<div id="tip">Drag or use ⟲ ⟳ / arrow keys to rotate · scroll to zoom</div>
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+let W, H;
+function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+resize();
+addEventListener("resize", resize);
+
+const N = 34, WATER = 3;
+let heights = [], trees = [], view = 0, zoom = 1, time = 0.4;
+
+// --- simple value noise ---
+function makeNoise() {
+  const g = [];
+  for (let i = 0; i < 64 * 64; i++) g.push(Math.random());
+  const at = (x, y) => g[((y & 63) * 64) + (x & 63)];
+  const lerp = (a, b, t) => a + (b - a) * (t * t * (3 - 2 * t));
+  return (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    return lerp(lerp(at(xi, yi), at(xi + 1, yi), xf), lerp(at(xi, yi + 1), at(xi + 1, yi + 1), xf), yf);
+  };
+}
+
+function generate() {
+  const noise = makeNoise();
+  heights = [];
+  trees = [];
+  for (let x = 0; x < N; x++) {
+    heights[x] = [];
+    for (let z = 0; z < N; z++) {
+      const dx = x - N / 2, dz = z - N / 2;
+      const dist = Math.sqrt(dx * dx + dz * dz) / (N / 2);
+      let n = noise(x * 0.15, z * 0.15) * 0.7 + noise(x * 0.3, z * 0.3) * 0.3;
+      let h = Math.floor(n * 24 * (1 - dist * 1.05)) - 1;
+      heights[x][z] = Math.max(0, h);
+      if (h > WATER + 1 && h < 8 && Math.random() < 0.08) trees.push(x + "," + z);
+    }
+  }
+}
+generate();
+
+function colorFor(y, h) {
+  if (y <= WATER) return [214, 196, 140];
+  if (y >= 10) return [245, 245, 250];
+  if (y >= 8) return [130, 128, 125];
+  if (y < h) return [120, 85, 55];
+  return [88, 170, 70];
+}
+
+function shade(c, f, light) {
+  return "rgb(" + Math.round(c[0] * f * light) + "," + Math.round(c[1] * f * light) + "," + Math.round(c[2] * f * light * (light < 0.6 ? 1.3 : 1)) + ")";
+}
+
+function cube(sx, sy, s, c, light) {
+  const w = s, h2 = s / 2;
+  // top
+  ctx.fillStyle = shade(c, 1, light);
+  ctx.beginPath();
+  ctx.moveTo(sx, sy - h2); ctx.lineTo(sx + w, sy); ctx.lineTo(sx, sy + h2); ctx.lineTo(sx - w, sy);
+  ctx.fill();
+  // left
+  ctx.fillStyle = shade(c, 0.75, light);
+  ctx.beginPath();
+  ctx.moveTo(sx - w, sy); ctx.lineTo(sx, sy + h2); ctx.lineTo(sx, sy + h2 + s); ctx.lineTo(sx - w, sy + s);
+  ctx.fill();
+  // right
+  ctx.fillStyle = shade(c, 0.55, light);
+  ctx.beginPath();
+  ctx.moveTo(sx + w, sy); ctx.lineTo(sx, sy + h2); ctx.lineTo(sx, sy + h2 + s); ctx.lineTo(sx + w, sy + s);
+  ctx.fill();
+}
+
+function rotate(x, z) {
+  for (let i = 0; i < view; i++) { const t = x; x = N - 1 - z; z = t; }
+  return [x, z];
+}
+
+function skyColor(t) {
+  const sunH = Math.sin((t - 0.25) * Math.PI * 2);
+  if (sunH > 0.2) return ["#7ec8f5", "#cdeeff", 1];
+  if (sunH > -0.1) return ["#f58b5a", "#ffd39a", 0.75];
+  return ["#070b24", "#1b2350", 0.45];
+}
+
+const stars = Array.from({ length: 120 }, () => [Math.random(), Math.random() * 0.6]);
+
+function draw(now) {
+  time = (time + 0.0004) % 1;
+  const [top, bottom, light] = skyColor(time);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top);
+  g.addColorStop(1, bottom);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  if (light < 0.5) {
+    ctx.fillStyle = "#fff";
+    stars.forEach(s => ctx.fillRect(s[0] * W, s[1] * H, 2, 2));
+  }
+
+  // sun / moon
+  const ang = (time - 0.25) * Math.PI * 2;
+  ctx.fillStyle = light < 0.5 ? "#e8e8ff" : "#ffe066";
+  const bx = W / 2 - Math.cos(ang) * W * 0.4, by = H * 0.75 - Math.abs(Math.sin(ang)) * H * 0.6;
+  ctx.fillRect(bx - 20, by - 20, 40, 40);
+
+  const s = 12 * zoom;
+  const cx = W / 2, cy = H / 2 - 60 * zoom;
+  const cells = [];
+  for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) cells.push([x, z]);
+  cells.sort((a, b) => { const ra = rotate(a[0], a[1]), rb = rotate(b[0], b[1]); return (ra[0] + ra[1]) - (rb[0] + rb[1]); });
+
+  for (const [x, z] of cells) {
+    const [rx, rz] = rotate(x, z);
+    const h = heights[x][z];
+    const sx = cx + (rx - rz) * s;
+    const base = cy + (rx + rz) * s / 2;
+    for (let y = Math.max(0, h - 2); y <= h; y++) cube(sx, base - y * s, s, colorFor(y, h), light);
+    if (h < WATER) {
+      const wave = Math.sin(now / 600 + x * 0.6 + z * 0.4) * 0.08;
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = shade([40, 120, 200], 1 + wave, light);
+      const wy = base - WATER * s + s * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(sx, wy - s / 2); ctx.lineTo(sx + s, wy); ctx.lineTo(sx, wy + s / 2); ctx.lineTo(sx - s, wy);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (trees.includes(x + "," + z)) {
+      for (let t = 1; t <= 2; t++) cube(sx, base - (h + t) * s, s, [110, 75, 40], light);
+      cube(sx, base - (h + 3) * s, s * 1.4, [40, 120, 50], light);
+      cube(sx, base - (h + 4.3) * s, s, [55, 140, 60], light);
+    }
+  }
+
+  const hours = Math.floor(time * 24), mins = Math.floor((time * 1440) % 60);
+  document.getElementById("clock").textContent = (light < 0.5 ? "☾ " : "☀ ") + String(hours).padStart(2, "0") + ":" + String(mins).padStart(2, "0");
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+document.getElementById("regen").onclick = generate;
+document.getElementById("left").onclick = () => (view = (view + 3) % 4);
+document.getElementById("right").onclick = () => (view = (view + 1) % 4);
+addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") view = (view + 3) % 4;
+  if (e.key === "ArrowRight") view = (view + 1) % 4;
+});
+let dragX = null;
+canvas.addEventListener("mousedown", e => (dragX = e.clientX));
+addEventListener("mouseup", e => {
+  if (dragX === null) return;
+  const d = e.clientX - dragX;
+  if (Math.abs(d) > 40) view = (view + (d > 0 ? 1 : 3)) % 4;
+  dragX = null;
+});
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  zoom = Math.min(2.2, Math.max(0.5, zoom - e.deltaY * 0.001));
+}, { passive: false });
+</script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxel Island</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1030; font: 13px/1.4 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #18233a; }
+  canvas { display: block; }
+  .hud { position: fixed; top: 18px; left: 18px; display: flex; flex-direction: column; gap: 10px; width: 236px; }
+  .card { background: rgba(255, 255, 255, .82); backdrop-filter: blur(10px); border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18); }
+  h1 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+  .sub { margin: 2px 0 12px; color: #5b6680; font-size: 12px; }
+  .row { display: flex; gap: 8px; }
+  button { flex: 1; border: 0; border-radius: 10px; padding: 9px 10px; font: inherit; font-weight: 600; cursor: pointer; background: #e8edf7; color: #18233a; }
+  button.primary { background: #2f6fed; color: #fff; }
+  button:hover { filter: brightness(1.06); }
+  .clock { display: flex; align-items: center; justify-content: space-between; }
+  .clock b { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .clock span { color: #5b6680; }
+  .track { margin-top: 8px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #1c2550, #f08a5d 22%, #8ec9ff 35%, #8ec9ff 65%, #f08a5d 78%, #1c2550); position: relative; }
+  .track i { position: absolute; top: -4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 12px; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="hud">
+  <div class="card">
+    <h1>Voxel Island</h1>
+    <div class="sub" id="seed"></div>
+    <div class="row">
+      <button class="primary" id="regen">Regenerate</button>
+      <button id="pause">Pause time</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="clock"><b id="time">12:00</b><span id="phase">Day</span></div>
+    <div class="track"><i id="knob"></i></div>
+  </div>
+  <div class="card legend">
+    <span><i style="background:#e6d39a"></i>Sand</span><span><i style="background:#5fae4b"></i>Grass</span>
+    <span><i style="background:#8d8a86"></i>Rock</span><span><i style="background:#f4f7fb;box-shadow:inset 0 0 0 1px #ccd"></i>Snow</span>
+  </div>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const N = 56, WATER = 4;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x8ec9ff, 90, 190);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 600);
+camera.position.set(58, 46, 62);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 4, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = 1.45;
+controls.minDistance = 25;
+controls.maxDistance = 170;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.5;
+controls.addEventListener("start", () => (controls.autoRotate = false));
+
+// Lights
+const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x3b4a2a, 0.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 220 });
+sun.shadow.bias = -0.0006;
+scene.add(sun, sun.target);
+const moon = new THREE.DirectionalLight(0x8fa8ff, 0);
+scene.add(moon);
+
+// Stars
+const starGeo = new THREE.BufferGeometry();
+const sp = [];
+for (let i = 0; i < 1500; i++) {
+  const v = new THREE.Vector3().randomDirection();
+  if (v.y < 0.05) v.y = -v.y + 0.05;
+  sp.push(...v.multiplyScalar(320).toArray());
+}
+starGeo.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false }));
+scene.add(stars);
+
+// Water
+const waterGeo = new THREE.PlaneGeometry(260, 260, 90, 90);
+waterGeo.rotateX(-Math.PI / 2);
+const water = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({ color: 0x2a86c9, transparent: true, opacity: 0.86, roughness: 0.25, metalness: 0.1, flatShading: true }));
+water.position.y = WATER + 0.55;
+water.receiveShadow = true;
+scene.add(water);
+const base = waterGeo.attributes.position.array.slice();
+
+// Terrain
+function noise2(seed) {
+  const h = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7 + seed * 74.7) * 43758.5453; return s - Math.floor(s); };
+  const sm = (t) => t * t * (3 - 2 * t);
+  const value = (x, z) => {
+    const xi = Math.floor(x), zi = Math.floor(z), xf = sm(x - xi), zf = sm(z - zi);
+    const a = h(xi, zi), b = h(xi + 1, zi), c = h(xi, zi + 1), d = h(xi + 1, zi + 1);
+    return a + (b - a) * xf + (c - a) * zf + (a - b - c + d) * xf * zf;
+  };
+  return (x, z) => { let sum = 0, amp = 0.5, f = 1; for (let o = 0; o < 4; o++) { sum += value(x * f, z * f) * amp; amp *= 0.5; f *= 2.03; } return sum / 0.9375; };
+}
+
+const PAL = { seabed: 0xc9b47c, sand: 0xe6d39a, grass: 0x5fae4b, grass2: 0x4d9a3e, rock: 0x8d8a86, snow: 0xf4f7fb, trunk: 0x7a5233, leaf: 0x2f7d32, leaf2: 0x3f9440 };
+let terrain;
+const color = new THREE.Color(), m = new THREE.Matrix4();
+
+function generate(seed) {
+  const n = noise2(seed);
+  const rand = (() => { let s = seed * 9301 + 49297; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); })();
+  const H = [];
+  for (let x = 0; x < N; x++) {
+    H[x] = [];
+    for (let z = 0; z < N; z++) {
+      const dx = (x - N / 2) / (N / 2), dz = (z - N / 2) / (N / 2);
+      const d = Math.sqrt(dx * dx + dz * dz) + (n(x * 0.11 + 50, z * 0.11) - 0.5) * 0.35;
+      const mask = Math.max(0, 1 - Math.pow(Math.max(0, d - 0.1) / 0.85, 2));
+      const e = n(x * 0.07, z * 0.07);
+      H[x][z] = Math.max(1, Math.round(Math.pow(e, 1.6) * mask * 34 + mask * 3));
+    }
+  }
+  const voxels = [];
+  const at = (x, z) => (x < 0 || z < 0 || x >= N || z >= N ? 0 : H[x][z]);
+  for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) {
+    const h = H[x][z];
+    if (h <= 1) continue; // open sea: just water
+    const low = Math.max(0, Math.min(h, at(x - 1, z), at(x + 1, z), at(x, z - 1), at(x, z + 1)) - 1);
+    for (let y = low; y <= h; y++) {
+      let c = y <= WATER ? PAL.seabed : y <= WATER + 1 ? PAL.sand : y <= 12 ? (rand() < 0.5 ? PAL.grass : PAL.grass2) : y <= 17 ? PAL.rock : PAL.snow;
+      if (y < h && c !== PAL.seabed && c !== PAL.sand) c = y <= 12 ? 0x7b5a3c : PAL.rock; // dirt under grass
+      voxels.push([x, y, z, c]);
+    }
+    if (h > WATER + 2 && h <= 10 && rand() < 0.035) {
+      for (let t = 1; t <= 3; t++) voxels.push([x, h + t, z, PAL.trunk]);
+      for (let ax = -1; ax <= 1; ax++) for (let az = -1; az <= 1; az++) for (let ay = 3; ay <= 4; ay++)
+        if (!(ax && az && ay === 4)) voxels.push([x + ax, h + ay + 1, z + az, rand() < 0.5 ? PAL.leaf : PAL.leaf2]);
+      voxels.push([x, h + 6, z, PAL.leaf2]);
+    }
+  }
+  if (terrain) { scene.remove(terrain); terrain.dispose(); }
+  terrain = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.95 }), voxels.length);
+  voxels.forEach(([x, y, z, c], i) => {
+    m.makeTranslation(x - N / 2 + 0.5, y + 0.5, z - N / 2 + 0.5);
+    terrain.setMatrixAt(i, m);
+    color.setHex(c).offsetHSL(0, 0, (rand() - 0.5) * 0.05);
+    terrain.setColorAt(i, color);
+  });
+  terrain.castShadow = terrain.receiveShadow = true;
+  scene.add(terrain);
+  document.getElementById("seed").textContent = `Seed #${seed} · ${voxels.length.toLocaleString()} voxels`;
+}
+let seed = 1 + Math.floor(Math.random() * 9999);
+generate(seed);
+document.getElementById("regen").onclick = () => generate((seed = 1 + Math.floor(Math.random() * 9999)));
+
+// Day/night
+const SKY = { night: new THREE.Color(0x0b1030), dusk: new THREE.Color(0xf08a5d), day: new THREE.Color(0x8ec9ff) };
+const sky = new THREE.Color();
+let tod = 0.42, running = true; // 0 = midnight, .5 = noon
+const pauseBtn = document.getElementById("pause");
+pauseBtn.onclick = () => { running = !running; pauseBtn.textContent = running ? "Pause time" : "Resume time"; };
+
+function updateSky() {
+  const a = (tod - 0.25) * Math.PI * 2; // sunrise at .25
+  const h = Math.sin(a);
+  sun.position.set(Math.cos(a) * 90, h * 90, 35);
+  moon.position.set(-Math.cos(a) * 90, -h * 90, -35);
+  const day = THREE.MathUtils.smoothstep(h, -0.15, 0.35);
+  const dusk = Math.max(0, 1 - Math.abs(h) / 0.3) * 0.85;
+  sky.copy(SKY.night).lerp(SKY.day, day).lerp(SKY.dusk, dusk * (1 - day * 0.5));
+  scene.background = sky;
+  scene.fog.color.copy(sky);
+  sun.intensity = 2.6 * THREE.MathUtils.smoothstep(h, -0.05, 0.25);
+  sun.color.setHSL(0.09 + 0.05 * day, 1 - day * 0.75, 0.6 + day * 0.3);
+  moon.intensity = 0.45 * (1 - day);
+  hemi.intensity = 0.25 + 0.75 * day;
+  stars.material.opacity = 1 - THREE.MathUtils.smoothstep(h, -0.2, 0.05);
+  water.material.color.setHex(0x2a86c9).lerp(new THREE.Color(0x0d2244), 1 - day);
+  const mins = Math.floor(tod * 1440);
+  document.getElementById("time").textContent = `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+  document.getElementById("phase").textContent = h > 0.3 ? "Day" : h > -0.1 ? (tod < 0.5 ? "Sunrise" : "Sunset") : "Night";
+  document.getElementById("knob").style.left = `${tod * 100}%`;
+}
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const clock = new THREE.Clock();
+const pos = waterGeo.attributes.position;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (running) tod = (tod + dt / 60) % 1; // one day per minute
+  for (let i = 0; i < pos.count; i++) {
+    const x = base[i * 3], z = base[i * 3 + 2];
+    pos.array[i * 3 + 1] = Math.sin(x * 0.22 + t * 1.3) * 0.18 + Math.cos(z * 0.18 + t * 0.9) * 0.18;
+  }
+  pos.needsUpdate = true;
+  waterGeo.computeVertexNormals();
+  updateSky();
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

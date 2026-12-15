@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compound interest, year by year</title>
+<style>
+  :root { --paper: #f6f2ea; --ink: #1d2b24; --dim: #6c756f; --rule: #ddd5c6; --deposit: #1f4d3a; --simple: #5f9e7c; --extra: #e3a72f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--paper); color: var(--ink); font: 15px/1.5 "Inter", system-ui, sans-serif; }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 28px 36px; }
+  header { display: flex; justify-content: space-between; align-items: end; border-bottom: 1px solid var(--rule); padding-bottom: 18px; }
+  .kicker { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--extra); }
+  h1 { margin: 4px 0 0; font: 600 36px/1.1 "Iowan Old Style", "Palatino Linotype", Georgia, serif; letter-spacing: -.01em; }
+  .total { text-align: right; }
+  .total small { color: var(--dim); font-size: 13px; }
+  .total b { display: block; font: 600 44px/1 "Iowan Old Style", Georgia, serif; font-variant-numeric: tabular-nums; }
+  .total span { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: 340px 1fr; gap: 32px; margin-top: 22px; }
+  ol { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  li { position: relative; padding: 9px 0 9px 40px; border-bottom: 1px solid var(--rule); cursor: pointer; color: var(--dim); }
+  li::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 9px; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  li b { font-weight: 600; }
+  li p { margin: 4px 0 2px; font-size: 14px; display: none; color: var(--ink); }
+  li.on { color: var(--ink); }
+  li.on::before { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  li.on p { display: block; animation: rise .45s ease both; }
+  li .bar { position: absolute; left: 40px; right: 0; bottom: -1px; height: 2px; background: var(--extra); transform-origin: left; transform: scaleX(0); }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+  .controls { display: flex; gap: 8px; margin-top: 16px; }
+  .controls button { height: 38px; min-width: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: 600 13px system-ui, sans-serif; cursor: pointer; }
+  .controls button.main { background: var(--ink); color: var(--paper); }
+  .legend { display: flex; gap: 18px; font-size: 13px; color: var(--dim); margin: 0 0 6px 60px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .axis text { fill: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .axis line { stroke: var(--rule); }
+  .yr { transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); transition: transform .45s cubic-bezier(.2, .9, .3, 1); }
+  .yr.on { transform: scaleY(1); }
+  .note { opacity: 0; transition: opacity .4s; }
+  .note.on { opacity: 1; }
+  .note rect { fill: #fff; stroke: var(--ink); stroke-width: 1; }
+  .note text { font-size: 13px; fill: var(--ink); }
+  .note .big { font-weight: 700; }
+  @media (prefers-reduced-motion: reduce) { .yr, .note { transition: none; } li.on p { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">The power of compounding</div>
+      <h1>How $10,000 at 7% grows over 30 years</h1>
+    </div>
+    <div class="total" aria-live="polite">
+      <small id="year">Year 0</small>
+      <b id="value">$10,000</b>
+      <span id="vs">vs. $10,000 with simple interest</span>
+    </div>
+  </header>
+  <div class="grid">
+    <div>
+      <ol id="steps"></ol>
+      <div class="controls">
+        <button id="prev" aria-label="Previous step">←</button>
+        <button id="play" class="main">Pause</button>
+        <button id="next" aria-label="Next step">→</button>
+      </div>
+    </div>
+    <div>
+      <div class="legend"><span><i style="background:var(--deposit)"></i>Your deposit</span><span><i style="background:var(--simple)"></i>Simple interest</span><span><i style="background:var(--extra)"></i>Interest on interest</span></div>
+      <svg id="chart" viewBox="0 0 800 530" role="img" aria-label="Stacked bars of the balance for each year from 0 to 30"></svg>
+    </div>
+  </div>
+</div>
+<script>
+const P = 10000, R = 0.07, YEARS = 30;
+const total = (n) => P * Math.pow(1 + R, n), simple = (n) => P * (1 + R * n);
+const money = (v) => "$" + Math.round(v).toLocaleString("en-US");
+const STEPS = [
+  { to: 0, label: "The deposit", text: "You invest $10,000 once and never add a cent. Every bar starts with this same dark block.", note: [0, "$10,000", "your deposit"] },
+  { to: 1, label: "Year one: +$700", text: "7% of $10,000 is $700, so you end the year with $10,700 — exactly what simple interest would pay.", note: [1, "+$700", "first year's interest"] },
+  { to: 5, label: "Interest on interest", text: "Year two pays 7% of $10,700: $749, not $700. That extra $49 is interest earned on interest — the gold slice.", note: [5, "$14,026", "$526 is interest on interest"] },
+  { to: 11, label: "It doubles", text: "Rule of 72: 72 ÷ 7 ≈ 10.3 years to double. Year 10 ends at $19,672; year 11 passes $21,000.", note: [10, "×2", "doubled in ~10 years"] },
+  { to: 20, label: "The gap widens", text: "Year 20: $38,697 vs. $24,000 with simple interest. The gold slice ($14,697) is now bigger than your deposit.", note: [20, "$38,697", "vs. $24,000 simple"] },
+  { to: 30, label: "Year 30: 7.6× your money", text: "$76,123 in total. Plain interest added $21,000; interest on interest added $45,123 — and the last decade alone added $37,426.", note: [30, "$76,123", "$45,123 from compounding"] },
+];
+
+// Chart geometry
+const svg = document.getElementById("chart"), NS = "http://www.w3.org/2000/svg";
+const L = 60, Rt = 790, B = 500, T = 20, MAX = 80000;
+const slot = (Rt - L) / (YEARS + 1), bw = slot * 0.66;
+const x = (n) => L + slot * n + (slot - bw) / 2, y = (v) => B - (v / MAX) * (B - T);
+let html = '<g class="axis">';
+for (let v = 0; v <= MAX; v += 20000) html += `<line x1="${L}" x2="${Rt}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 10}" y="${y(v) + 4}" text-anchor="end">${v ? "$" + v / 1000 + "k" : "$0"}</text>`;
+for (let n = 0; n <= YEARS; n += 5) html += `<text x="${x(n) + bw / 2}" y="${B + 22}" text-anchor="middle">${n ? "Year " + n : "Start"}</text>`;
+html += "</g>";
+for (let n = 0; n <= YEARS; n++) {
+  const t = total(n), s = simple(n);
+  html += `<g class="yr" data-n="${n}">
+    <rect x="${x(n)}" y="${y(P)}" width="${bw}" height="${B - y(P)}" fill="var(--deposit)"/>
+    <rect x="${x(n)}" y="${y(s)}" width="${bw}" height="${y(P) - y(s)}" fill="var(--simple)"/>
+    <rect x="${x(n)}" y="${y(t)}" width="${bw}" height="${Math.max(0, y(s) - y(t))}" fill="var(--extra)"/></g>`;
+}
+STEPS.forEach(({ note: [n, big, small] }, i) => {
+  const cx = x(n) + bw / 2, cy = y(total(n)) - 6, w = Math.max(big.length * 11, small.length * 7) + 24;
+  const left = n > 22, bx = left ? cx - w - 26 : cx + 18, by = cy - 64;
+  html += `<g class="note" id="note${i}"><path d="M${cx} ${cy}L${left ? bx + w : bx} ${by + 26}" stroke="var(--ink)" fill="none"/><circle cx="${cx}" cy="${cy}" r="4" fill="var(--ink)"/>
+    <rect x="${bx}" y="${by}" width="${w}" height="52" rx="8"/><text class="big" x="${bx + 12}" y="${by + 22}" style="font-size:18px">${big}</text><text x="${bx + 12}" y="${by + 41}" fill="var(--dim)">${small}</text></g>`;
+});
+svg.innerHTML = html;
+const bars = [...svg.querySelectorAll(".yr")];
+
+const list = document.getElementById("steps");
+list.innerHTML = STEPS.map((s) => `<li><b>${s.label}</b><p>${s.text}</p><span class="bar"></span></li>`).join("");
+const items = [...list.children];
+items.forEach((li, i) => (li.onclick = () => go(i)));
+
+let step = 0, cursor = -1, elapsed = 0, playing = true, last = performance.now();
+const HOLD = 4600, SPEED = 7; // years per second while growing
+
+function go(i) {
+  step = (i + STEPS.length) % STEPS.length;
+  cursor = playing ? (step === 0 ? -1 : STEPS[step - 1].to) : STEPS[step].to;
+  elapsed = 0;
+  items.forEach((li, k) => { li.classList.toggle("on", k === step); li.querySelector(".bar").style.transform = ""; });
+  document.querySelectorAll(".note").forEach((n) => n.classList.remove("on"));
+}
+
+function render() {
+  const n = Math.max(0, Math.floor(cursor + 0.0001));
+  bars.forEach((b, k) => b.classList.toggle("on", k <= cursor));
+  document.getElementById("year").textContent = n === 0 ? "Start" : `Year ${n}`;
+  document.getElementById("value").textContent = money(total(n));
+  document.getElementById("vs").textContent = `vs. ${money(simple(n))} with simple interest`;
+}
+
+function frame(now) {
+  const dt = Math.min(64, now - last);
+  last = now;
+  const target = STEPS[step].to;
+  if (cursor < target) {
+    if (playing) cursor = Math.min(target, cursor + (dt / 1000) * SPEED);
+  } else {
+    document.getElementById("note" + step).classList.add("on");
+    if (playing) elapsed += dt;
+  }
+  items[step].querySelector(".bar").style.transform = `scaleX(${Math.min(1, elapsed / HOLD)})`;
+  if (elapsed >= HOLD) go(step + 1);
+  render();
+  requestAnimationFrame(frame);
+}
+
+const playBtn = document.getElementById("play");
+playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? "Pause" : "Play"; };
+document.getElementById("prev").onclick = () => go(step - 1);
+document.getElementById("next").onclick = () => go(step + 1);
+addEventListener("keydown", (e) => {
+  if (e.key === " ") { e.preventDefault(); playBtn.click(); }
+  if (e.key === "ArrowRight") go(step + 1);
+  if (e.key === "ArrowLeft") go(step - 1);
+});
+go(0);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

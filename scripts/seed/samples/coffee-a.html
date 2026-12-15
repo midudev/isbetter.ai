@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearth &amp; Bean — Subscriptions</title>
+<style>
+  :root {
+    --cream: #f6efe3;
+    --paper: #fbf7ef;
+    --espresso: #2b1d14;
+    --roast: #5a3a26;
+    --crema: #c08a4e;
+    --line: #e2d5c0;
+    --muted: #7c6a5a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--cream);
+    color: var(--espresso);
+    min-height: 100vh;
+  }
+  .serif { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; }
+  nav {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 18px 64px; border-bottom: 1px solid var(--line);
+  }
+  .logo { font-family: Georgia, serif; font-size: 22px; font-style: italic; letter-spacing: .2px; }
+  .logo b { font-style: normal; color: var(--crema); }
+  nav ul { display: flex; gap: 32px; list-style: none; font-size: 14px; color: var(--muted); }
+  nav ul li:last-child { color: var(--espresso); border-bottom: 1px solid var(--espresso); }
+  header { text-align: center; padding: 30px 24px 8px; }
+  .eyebrow { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--crema); }
+  h1 { font-family: Georgia, serif; font-weight: 400; font-size: 46px; line-height: 1.05; margin: 10px 0 12px; letter-spacing: -.5px; }
+  h1 em { color: var(--roast); }
+  header p { color: var(--muted); font-size: 16px; max-width: 560px; margin: 0 auto; line-height: 1.55; text-wrap: balance; }
+
+  /* CSS-only billing toggle */
+  .billing { position: absolute; opacity: 0; pointer-events: none; }
+  .switch {
+    display: inline-flex; margin: 20px auto 0; padding: 4px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--paper); font-size: 14px;
+  }
+  .switch label { padding: 8px 20px; border-radius: 999px; cursor: pointer; color: var(--muted); }
+  .switch small { color: var(--crema); font-weight: 600; margin-left: 4px; }
+  #m:checked ~ header .switch label[for="m"],
+  #y:checked ~ header .switch label[for="y"] { background: var(--espresso); color: var(--cream); }
+  #y:checked ~ header .switch label[for="y"] small { color: #e8c08c; }
+  .yr { display: none; }
+  #y:checked ~ main .mo { display: none; }
+  #y:checked ~ main .yr { display: inline; }
+
+  main {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px;
+    max-width: 1080px; margin: 34px auto 0; padding: 0 24px 48px; align-items: stretch;
+  }
+  .plan {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 4px;
+    padding: 28px 30px 26px; display: flex; flex-direction: column; position: relative;
+  }
+  .plan h2 { font-family: Georgia, serif; font-weight: 400; font-size: 26px; }
+  .plan .sub { font-size: 13px; color: var(--muted); margin-top: 4px; font-style: italic; font-family: Georgia, serif; }
+  .price { margin: 16px 0 4px; display: flex; align-items: baseline; gap: 6px; }
+  .price .amt { font-family: Georgia, serif; font-size: 44px; letter-spacing: -1px; }
+  .price .per { color: var(--muted); font-size: 14px; }
+  .note { font-size: 12px; color: var(--muted); min-height: 16px; }
+  .rule { height: 1px; background: var(--line); margin: 18px 0; }
+  ul.f { list-style: none; display: grid; gap: 9px; font-size: 14.5px; line-height: 1.35; flex: 1; }
+  ul.f li { display: flex; gap: 10px; }
+  ul.f li::before { content: "—"; color: var(--crema); }
+  .btn {
+    margin-top: 22px; display: block; text-align: center; padding: 13px; font-size: 14px;
+    letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--espresso);
+    color: var(--espresso); text-decoration: none; border-radius: 2px;
+  }
+  .plan.pop { background: var(--espresso); color: var(--cream); border-color: var(--espresso); transform: translateY(-14px); box-shadow: 0 24px 48px -24px rgba(43,29,20,.55); }
+  .plan.pop .sub, .plan.pop .per, .plan.pop .note { color: #cbb69b; }
+  .plan.pop .rule { background: #4a3527; }
+  .plan.pop .btn { background: var(--crema); border-color: var(--crema); color: var(--espresso); font-weight: 600; }
+  .badge {
+    position: absolute; top: -12px; left: 32px; background: var(--crema); color: var(--espresso);
+    font-size: 11px; letter-spacing: .18em; text-transform: uppercase; padding: 5px 12px; font-weight: 600;
+  }
+  .bean { position: absolute; right: 26px; top: 30px; opacity: .9; }
+  footer { text-align: center; font-size: 13px; color: var(--muted); padding-bottom: 40px; font-family: Georgia, serif; font-style: italic; }
+</style>
+</head>
+<body>
+  <input class="billing" type="radio" name="b" id="m" checked>
+  <input class="billing" type="radio" name="b" id="y">
+
+  <nav>
+    <div class="logo">Hearth <b>&amp;</b> Bean</div>
+    <ul><li>Origins</li><li>Roastery</li><li>Journal</li><li>Subscribe</li></ul>
+  </nav>
+
+  <header>
+    <div class="eyebrow">The Subscription</div>
+    <h1>Single-origin coffee,<br><em>roasted the week it ships.</em></h1>
+    <p>Small-lot beans from farms we know by name. Pause, skip or swap any time — no fine print.</p>
+    <div class="switch">
+      <label for="m">Monthly</label>
+      <label for="y">Yearly <small>save 15%</small></label>
+    </div>
+  </header>
+
+  <main>
+    <article class="plan">
+      <h2>The Taster</h2>
+      <div class="sub">For the curious morning</div>
+      <div class="price"><span class="amt"><span class="mo">$16</span><span class="yr">$14</span></span><span class="per">/ month</span></div>
+      <div class="note"><span class="mo">Billed monthly</span><span class="yr">$163 billed yearly</span></div>
+      <div class="rule"></div>
+      <ul class="f">
+        <li>One 250g bag, every month</li>
+        <li>Rotating single origin</li>
+        <li>Tasting card &amp; brew guide</li>
+        <li>Free shipping over $30</li>
+      </ul>
+      <a class="btn" href="#">Choose Taster</a>
+    </article>
+
+    <article class="plan pop">
+      <span class="badge">Most popular</span>
+      <svg class="bean" width="34" height="44" viewBox="0 0 34 44" aria-hidden="true">
+        <ellipse cx="17" cy="22" rx="14" ry="19" fill="#c08a4e"/>
+        <path d="M17 4c-6 8 6 14 0 36" stroke="#2b1d14" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      </svg>
+      <h2>The Ritual</h2>
+      <div class="sub">Our roasters' pick, twice a month</div>
+      <div class="price"><span class="amt"><span class="mo">$29</span><span class="yr">$25</span></span><span class="per">/ month</span></div>
+      <div class="note"><span class="mo">Billed monthly</span><span class="yr">$296 billed yearly</span></div>
+      <div class="rule"></div>
+      <ul class="f">
+        <li>Two 250g bags, every two weeks</li>
+        <li>Exclusive micro-lots</li>
+        <li>Grind to your brew method</li>
+        <li>Always free shipping</li>
+        <li>Early access to seasonal releases</li>
+      </ul>
+      <a class="btn" href="#">Start the Ritual</a>
+    </article>
+
+    <article class="plan">
+      <h2>The Cellar</h2>
+      <div class="sub">For the household &amp; the obsessive</div>
+      <div class="price"><span class="amt"><span class="mo">$54</span><span class="yr">$46</span></span><span class="per">/ month</span></div>
+      <div class="note"><span class="mo">Billed monthly</span><span class="yr">$551 billed yearly</span></div>
+      <div class="rule"></div>
+      <ul class="f">
+        <li>Four 250g bags, every month</li>
+        <li>Side-by-side origin flights</li>
+        <li>Quarterly cupping session</li>
+        <li>Priority roast scheduling</li>
+      </ul>
+      <a class="btn" href="#">Choose Cellar</a>
+    </article>
+  </main>
+
+  <footer>Roasted in small batches in Portland, Oregon · Cancel in two clicks</footer>
+</body>
+</html>

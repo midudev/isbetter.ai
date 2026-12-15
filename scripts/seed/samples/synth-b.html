@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavefold — Synthesizer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --ink: #111; --red: #e3311d; --paper: #f4f3ef; --grey: #8a8a85; }
+  body { background: var(--paper); color: var(--ink); font-family: "Helvetica Neue", Helvetica, Arial, ui-sans-serif, sans-serif; min-height: 100vh; }
+  .wrap { padding: 0 48px; }
+  .top { display: grid; grid-template-columns: repeat(12, 1fr); gap: 24px; font-size: 13px; padding: 18px 0 14px; border-bottom: 2px solid var(--ink); }
+  .top .a { grid-column: span 3; font-weight: 700; }
+  .top .b { grid-column: span 3; color: var(--grey); }
+  .top .c { grid-column: span 4; display: flex; gap: 22px; }
+  .top .d { grid-column: span 2; text-align: right; font-weight: 700; }
+  .top .d span { color: var(--red); }
+  .hero { display: grid; grid-template-columns: repeat(12, 1fr); gap: 24px; padding: 34px 0 36px; align-items: end; }
+  h1 { grid-column: span 8; font-size: 168px; line-height: .8; letter-spacing: -.065em; font-weight: 700; }
+  h1 i { color: var(--red); font-style: normal; }
+  .side { grid-column: span 4; padding-bottom: 6px; }
+  .side .num { font-size: 12px; font-weight: 700; border-top: 1px solid var(--ink); padding-top: 8px; display: flex; justify-content: space-between; }
+  .side p { font-size: 19px; line-height: 1.3; margin: 12px 0 20px; letter-spacing: -.01em; }
+  .btns { display: flex; gap: 10px; }
+  .btn { background: var(--ink); color: var(--paper); padding: 13px 20px; font-size: 14px; font-weight: 700; }
+  .btn.alt { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+  /* Product mock */
+  .device { background: linear-gradient(#ecebe6, #dddcd5); border-radius: 18px; padding: 22px 26px 0; box-shadow: 0 1px 0 #fff inset, 0 30px 60px -30px rgba(0,0,0,.35), 0 2px 0 #c8c7bf; }
+  .panel { display: grid; grid-template-columns: 220px 1fr 180px; gap: 34px; align-items: center; padding-bottom: 20px; }
+  .brand { font-size: 13px; font-weight: 700; letter-spacing: .02em; display: flex; justify-content: space-between; margin-bottom: 10px; }
+  .brand span { color: var(--red); }
+  .lcd { background: #1c2320; border-radius: 6px; height: 92px; padding: 8px 10px; color: #b8f0c8; font: 10px ui-monospace, Menlo, monospace; box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
+  .lcd svg { display: block; margin-top: 6px; }
+  .knobs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 10px; }
+  .kn { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #444; }
+  .kn b { width: 50px; height: 50px; border-radius: 50%; position: relative; background: radial-gradient(circle at 40% 35%, #fff 0, #e8e7e2 40%, #bebdb6 100%); box-shadow: 0 4px 6px -2px rgba(0,0,0,.35), 0 0 0 4px #d2d1ca; }
+  .kn b::after { content: ""; position: absolute; left: 50%; top: 5px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); transform-origin: 50% 20px; transform: rotate(var(--r, 0deg)); }
+  .kn.r b { background: radial-gradient(circle at 40% 35%, #ff7b68 0, var(--red) 55%, #a8200f 100%); }
+  .kn.r b::after { background: #fff; }
+  .faders { display: flex; gap: 22px; justify-content: center; height: 112px; }
+  .fd { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; color: #444; }
+  .fd .t { flex: 1; width: 6px; background: #bdbcb5; border-radius: 3px; position: relative; box-shadow: inset 0 1px 2px rgba(0,0,0,.3); }
+  .fd .t::after { content: ""; position: absolute; left: -9px; width: 24px; height: 12px; top: var(--y); background: var(--ink); border-radius: 2px; box-shadow: 0 2px 3px rgba(0,0,0,.3); }
+  .keys { position: relative; display: flex; height: 168px; margin: 0 -26px; border-top: 6px solid var(--ink); }
+  .w { flex: 1; background: linear-gradient(#fff, #f6f6f2 85%, #e6e5df); border-right: 1px solid #cfcec7; border-radius: 0 0 6px 6px; }
+  .w.on { background: linear-gradient(#ffd9d3, #ffc4ba); }
+  .k { position: absolute; top: 0; width: 4.2%; height: 62%; background: linear-gradient(#2a2a2a, #111 80%); border-radius: 0 0 4px 4px; box-shadow: 0 3px 0 #000; }
+  .caption { display: grid; grid-template-columns: repeat(12, 1fr); gap: 24px; font-size: 12px; color: var(--grey); padding: 14px 0 30px; }
+  .caption div { grid-column: span 3; border-top: 1px solid #c9c8c2; padding-top: 8px; }
+  .caption b { color: var(--ink); display: block; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="a">Wavefold®</div>
+      <div class="b">Folding synthesizer for iPad &amp; Mac</div>
+      <div class="c"><span>Instrument</span><span>Sounds</span><span>Manual</span><span>Journal</span></div>
+      <div class="d">Buy — <span>€49</span></div>
+    </div>
+
+    <section class="hero">
+      <h1>Wave<i>fold</i></h1>
+      <div class="side">
+        <div class="num"><span>01</span><span>Introduction</span></div>
+        <p>A synthesizer built around one idea: fold the waveform, and timbre becomes a gesture. Twelve knobs. No menus.</p>
+        <div class="btns"><div class="btn">Download for Mac</div><div class="btn alt">App Store</div></div>
+      </div>
+    </section>
+
+    <div class="device">
+      <div class="panel">
+        <div>
+          <div class="brand">WAVEFOLD <span>WF-1</span></div>
+          <div class="lcd">PRESET 042 · GLASS ORGAN
+            <svg width="196" height="56" viewBox="0 0 196 56"><path d="M0 28 10 8 18 18 24 6 34 28 44 50 52 38 58 50 68 28 78 8 86 18 92 6 102 28 112 50 120 38 126 50 136 28 146 8 154 18 160 6 170 28 180 50 188 38 196 50" fill="none" stroke="#b8f0c8" stroke-width="1.6"/></svg>
+          </div>
+        </div>
+        <div class="knobs">
+          <div class="kn r"><b style="--r:30deg"></b>Fold</div>
+          <div class="kn"><b style="--r:-40deg"></b>Drive</div>
+          <div class="kn"><b style="--r:-120deg"></b>Sym</div>
+          <div class="kn"><b style="--r:60deg"></b>Cutoff</div>
+          <div class="kn"><b style="--r:-20deg"></b>Reso</div>
+          <div class="kn"><b style="--r:110deg"></b>Mix</div>
+          <div class="kn"><b style="--r:-90deg"></b>Attack</div>
+          <div class="kn"><b style="--r:0deg"></b>Decay</div>
+          <div class="kn"><b style="--r:80deg"></b>Sustain</div>
+          <div class="kn"><b style="--r:-60deg"></b>Release</div>
+          <div class="kn"><b style="--r:140deg"></b>LFO</div>
+          <div class="kn r"><b style="--r:-10deg"></b>Depth</div>
+        </div>
+        <div class="faders">
+          <div class="fd"><div class="t" style="--y:20%"></div>A</div>
+          <div class="fd"><div class="t" style="--y:55%"></div>B</div>
+          <div class="fd"><div class="t" style="--y:35%"></div>C</div>
+          <div class="fd"><div class="t" style="--y:70%"></div>D</div>
+        </div>
+      </div>
+      <div class="keys">
+        <div class="w"></div><div class="w"></div><div class="w on"></div><div class="w"></div><div class="w"></div><div class="w"></div><div class="w"></div>
+        <div class="w"></div><div class="w"></div><div class="w"></div><div class="w"></div><div class="w on"></div><div class="w"></div><div class="w"></div>
+        <i class="k" style="left:5.04%"></i><i class="k" style="left:12.19%"></i>
+        <i class="k" style="left:26.47%"></i><i class="k" style="left:33.61%"></i><i class="k" style="left:40.76%"></i>
+        <i class="k" style="left:55.04%"></i><i class="k" style="left:62.19%"></i>
+        <i class="k" style="left:76.47%"></i><i class="k" style="left:83.61%"></i><i class="k" style="left:90.76%"></i>
+      </div>
+    </div>
+
+    <div class="caption">
+      <div><b>02 — Engine</b>Two oscillators into a six-stage folder.</div>
+      <div><b>03 — Control</b>MIDI, MPE and full Ableton Link sync.</div>
+      <div><b>04 — Sound</b>420 presets by Berlin sound designers.</div>
+      <div><b>05 — Price</b>€49, once. No subscription. Ever.</div>
+    </div>
+  </div>
+</body>
+</html>

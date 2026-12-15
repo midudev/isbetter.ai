@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coffee Subscription Pricing</title>
+<style>
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    background-color: #f8f9fa;
+    color: #212529;
+    margin: 0;
+    padding: 0;
+  }
+  .navbar {
+    background-color: #0d6efd;
+    color: white;
+    padding: 12px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .navbar .brand { font-size: 20px; font-weight: bold; }
+  .navbar a { color: rgba(255,255,255,0.85); text-decoration: none; margin-left: 16px; font-size: 14px; }
+  .container { max-width: 960px; margin: 0 auto; padding: 24px 12px; }
+  .title { text-align: center; margin-bottom: 8px; }
+  .title h1 { font-size: 36px; margin: 0 0 6px 0; font-weight: 500; }
+  .title p { color: #6c757d; margin: 0; font-size: 16px; }
+  .toggle-wrapper { text-align: center; margin: 16px 0; }
+  .btn-group { display: inline-flex; }
+  .btn-group button {
+    padding: 6px 16px;
+    border: 1px solid #0d6efd;
+    background-color: white;
+    color: #0d6efd;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .btn-group button:first-child { border-radius: 4px 0 0 4px; }
+  .btn-group button:last-child { border-radius: 0 4px 4px 0; border-left: none; }
+  .btn-group button.active { background-color: #0d6efd; color: white; }
+  .pricing-row { display: flex; gap: 12px; }
+  .card {
+    flex: 1;
+    background: white;
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+    text-align: center;
+  }
+  .card-header {
+    background-color: #f1f3f5;
+    border-bottom: 1px solid #dee2e6;
+    padding: 8px;
+    font-size: 18px;
+    font-weight: 500;
+  }
+  .card.featured { border-color: #0d6efd; }
+  .card.featured .card-header { background-color: #0d6efd; color: white; }
+  .card-body { padding: 12px; }
+  .price { font-size: 34px; font-weight: 500; margin: 4px 0; }
+  .price small { font-size: 16px; color: #6c757d; font-weight: normal; }
+  .card ul { list-style: none; padding: 0; margin: 8px 0 12px; font-size: 14px; line-height: 1.6; }
+  .card .btn {
+    display: block;
+    width: 100%;
+    padding: 8px;
+    font-size: 15px;
+    border-radius: 4px;
+    border: 1px solid #0d6efd;
+    background: white;
+    color: #0d6efd;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  .card .btn-primary { background-color: #0d6efd; color: white; }
+  .badge {
+    display: inline-block;
+    background-color: #ffc107;
+    color: #212529;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+  .faq { margin-top: 24px; }
+  .faq h3 { font-size: 20px; font-weight: 500; margin: 0 0 8px; }
+  .faq-item { background: white; border: 1px solid #dee2e6; padding: 8px 12px; margin-bottom: -1px; font-size: 14px; }
+  footer { text-align: center; color: #6c757d; font-size: 13px; padding: 16px; border-top: 1px solid #dee2e6; margin-top: 24px; }
+</style>
+</head>
+<body>
+
+<div class="navbar">
+  <div class="brand">CoffeeBox</div>
+  <div>
+    <a href="#">Home</a>
+    <a href="#">Shop</a>
+    <a href="#">Pricing</a>
+    <a href="#">About</a>
+    <a href="#">Contact</a>
+  </div>
+</div>
+
+<div class="container">
+  <div class="title">
+    <h1>Pricing</h1>
+    <p>Choose the coffee subscription plan that's right for you.</p>
+  </div>
+
+  <div class="toggle-wrapper">
+    <div class="btn-group">
+      <button class="active" onclick="setPlan('monthly', this)">Monthly</button>
+      <button onclick="setPlan('yearly', this)">Yearly (Save 10%)</button>
+    </div>
+  </div>
+
+  <div class="pricing-row">
+    <div class="card">
+      <div class="card-header">Basic</div>
+      <div class="card-body">
+        <div class="price" data-monthly="$12" data-yearly="$130">$12 <small>/mo</small></div>
+        <ul>
+          <li>1 bag per month</li>
+          <li>Whole bean or ground</li>
+          <li>Standard shipping</li>
+          <li>Email support</li>
+        </ul>
+        <button class="btn">Sign up</button>
+      </div>
+    </div>
+
+    <div class="card featured">
+      <div class="card-header">Premium <span class="badge">Most Popular</span></div>
+      <div class="card-body">
+        <div class="price" data-monthly="$22" data-yearly="$238">$22 <small>/mo</small></div>
+        <ul>
+          <li>2 bags per month</li>
+          <li>Specialty single origins</li>
+          <li>Free shipping</li>
+          <li>Priority email support</li>
+        </ul>
+        <button class="btn btn-primary">Get started</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">Pro</div>
+      <div class="card-body">
+        <div class="price" data-monthly="$40" data-yearly="$432">$40 <small>/mo</small></div>
+        <ul>
+          <li>4 bags per month</li>
+          <li>Exclusive micro-lots</li>
+          <li>Free express shipping</li>
+          <li>Phone &amp; email support</li>
+        </ul>
+        <button class="btn">Contact us</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="faq">
+    <h3>Frequently Asked Questions</h3>
+    <div class="faq-item"><strong>Can I cancel anytime?</strong> Yes, you can cancel your subscription at any time.</div>
+    <div class="faq-item"><strong>Where do you ship?</strong> We currently ship to the US and Canada.</div>
+    <div class="faq-item"><strong>Can I change my plan?</strong> Yes, you can upgrade or downgrade from your account.</div>
+  </div>
+</div>
+
+<footer>&copy; 2025 CoffeeBox. All rights reserved.</footer>
+
+<script>
+  function setPlan(plan, el) {
+    document.querySelectorAll('.btn-group button').forEach(function (b) { b.classList.remove('active'); });
+    el.classList.add('active');
+    document.querySelectorAll('.price').forEach(function (p) {
+      var suffix = plan === 'monthly' ? '/mo' : '/yr';
+      p.innerHTML = p.getAttribute('data-' + plan) + ' <small>' + suffix + '</small>';
+    });
+  }
+</script>
+</body>
+</html>

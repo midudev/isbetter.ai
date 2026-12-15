@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lighthouse at Night</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #030817; overflow: hidden; }
+  svg { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A striped lighthouse on a rocky point at night, its beam sweeping over a moonlit sea">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#030817"/>
+      <stop offset=".45" stop-color="#0b1640"/>
+      <stop offset=".8" stop-color="#26306a"/>
+      <stop offset="1" stop-color="#4b3f70"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#162457"/>
+      <stop offset=".35" stop-color="#0b1538"/>
+      <stop offset="1" stop-color="#02050f"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff6cf" stop-opacity=".75"/>
+      <stop offset=".45" stop-color="#ffeaa8" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#ffeaa8" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="lamp">
+      <stop offset="0" stop-color="#fffbe6"/>
+      <stop offset=".25" stop-color="#ffe08a" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#ffc857" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mglow">
+      <stop offset=".3" stop-color="#dfe6ff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#dfe6ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tower" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8f93a8"/>
+      <stop offset=".55" stop-color="#e9e6df"/>
+      <stop offset="1" stop-color="#c7c6cf"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="haze" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="28"/></filter>
+    <clipPath id="tc"><path d="M355 508 368 300h44l13 208z"/></clipPath>
+  </defs>
+
+  <!-- sky -->
+  <rect width="1280" height="800" fill="url(#sky)"/>
+  <g filter="url(#haze)" opacity=".5">
+    <ellipse cx="640" cy="200" rx="560" ry="60" fill="#7f8fe0" opacity=".25" transform="rotate(-14 640 200)"/>
+    <ellipse cx="760" cy="170" rx="300" ry="30" fill="#c6b6ff" opacity=".2" transform="rotate(-14 760 170)"/>
+  </g>
+  <g stroke="#fff" stroke-linecap="round" fill="none">
+    <path opacity=".55" stroke-width="1.6" d="M663 477h0M808 261h0M148 379h0M192 103h0M118 446h0M439 2h0M888 128h0M492 11h0M869 5h0M1158 18h0M457 248h0M1193 477h0M1181 220h0M101 500h0M95 203h0M272 71h0M295 194h0M370 13h0M1169 253h0M762 12h0M128 208h0M1267 41h0M643 153h0M928 102h0M508 359h0M499 9h0M614 185h0M703 313h0M589 235h0M149 17h0M856 29h0M700 25h0M1001 130h0M158 338h0M1173 355h0M642 92h0M717 226h0M1187 361h0M140 393h0M552 157h0M133 5h0M634 259h0M912 69h0M790 429h0M710 1h0M945 99h0M1251 16h0M120 45h0M588 19h0M507 119h0M1016 9h0M919 120h0M569 426h0M881 411h0M570 298h0M734 282h0M779 485h0M309 9h0M309 50h0M477 0h0M1206 34h0M577 0h0M858 190h0M1248 209h0M257 287h0M1055 479h0M110 148h0M817 117h0M986 250h0M127 36h0M427 140h0M225 92h0M107 13h0M1160 25h0M207 478h0M1256 1h0M425 238h0M304 251h0M711 231h0M971 18h0M999 514h0M954 160h0M638 10h0M209 327h0M542 159h0M330 180h0M420 479h0"/>
+    <path stroke-width="3" d="M1112 370h0M186 252h0M534 167h0M342 98h0M456 173h0M820 275h0M464 44h0M1009 98h0M59 413h0M572 146h0"/>
+    <path stroke-width="1" opacity=".7" d="M534 160v14M527 167h14M186 245v14M179 252h14"/>
+  </g>
+
+  <!-- moon -->
+  <circle cx="1120" cy="100" r="150" fill="url(#mglow)"/>
+  <circle cx="1120" cy="100" r="40" fill="#f4efdc"/>
+  <g fill="#d8d0b6" opacity=".7"><circle cx="1108" cy="90" r="8"/><circle cx="1132" cy="112" r="6"/><circle cx="1128" cy="84" r="3.5"/><circle cx="1104" cy="114" r="4"/></g>
+
+  <!-- clouds -->
+  <g filter="url(#soft)" fill="#7c86c4" opacity=".22">
+    <ellipse cx="980" cy="420" rx="220" ry="16"/><ellipse cx="860" cy="455" rx="160" ry="10"/>
+    <ellipse cx="160" cy="470" rx="200" ry="12"/><ellipse cx="1180" cy="190" rx="120" ry="8"/>
+  </g>
+
+  <!-- beams -->
+  <g filter="url(#soft)">
+    <path d="M390 266 1300 150v280L390 284z" fill="url(#beam)"/>
+    <path d="M390 268-20 212v92l410-20z" fill="#ffeaa8" opacity=".12"/>
+  </g>
+  <g fill="none" stroke="#0a0f26" stroke-width="2.2" stroke-linecap="round">
+    <path d="M700 300q7-7 14 0q7-7 14 0"/><path d="M752 322q5-5 10 0q5-5 10 0"/>
+  </g>
+
+  <!-- distant coast -->
+  <path d="M880 560c40-8 70-14 110-12s60-14 110-16 80 8 120 4 60-6 60-6v30H880z" fill="#0a1230"/>
+
+  <!-- sea -->
+  <rect y="556" width="1280" height="244" fill="url(#sea)"/>
+  <rect y="552" width="1280" height="8" fill="#8c86c8" opacity=".18" filter="url(#soft)"/>
+  <ellipse cx="840" cy="592" rx="420" ry="16" fill="#ffe9a8" opacity=".14" filter="url(#soft)"/>
+  <g stroke="#f4efdc" stroke-linecap="round" stroke-width="3" opacity=".5">
+    <path d="M1105 568h30M1097 582h46M1101 596h38M1088 612h64M1094 628h52M1080 646h80M1090 664h60"/>
+  </g>
+  <g fill="none" stroke="#5065b0" stroke-width="1.4" opacity=".4" stroke-linecap="round">
+    <path d="M60 590q12-5 24 0t24 0M220 612q12-5 24 0t24 0M700 580q15-5 30 0t30 0M860 600q15-5 30 0t30 0M980 576q12-4 24 0t24 0M1180 610q12-5 24 0t24 0M760 626q15-6 30 0t30 0M960 640q15-6 30 0t30 0M40 640q15-6 30 0t30 0"/>
+  </g>
+  <g fill="none" stroke="#ffe9a8" stroke-width="1.6" opacity=".35" stroke-linecap="round">
+    <path d="M620 584q12-4 24 0t24 0M780 596q14-5 28 0t28 0M900 588q12-4 24 0t24 0M1010 600q12-4 24 0"/>
+  </g>
+
+  <!-- rocks -->
+  <path d="M110 660c50-50 100-95 145-128l45-24 180-2c44 6 80 26 120 66 30 30 52 56 80 88z" fill="#0a0f22"/>
+  <path d="M255 532l45-24 70-2-40 30-60 4zM480 506c44 6 80 26 120 66l-60-28-40-6z" fill="#1a2140"/>
+
+  <!-- cottage -->
+  <rect x="440" y="476" width="56" height="32" fill="#9e9aa6"/>
+  <path d="M433 478 468 454 503 478z" fill="#5a2630"/>
+  <rect x="482" y="452" width="8" height="14" fill="#5a2630"/>
+  <rect x="456" y="486" width="12" height="10" fill="#ffcf6a"/>
+  <circle cx="462" cy="491" r="22" fill="url(#lamp)" opacity=".5"/>
+
+  <!-- lighthouse -->
+  <path d="M355 508 368 300h44l13 208z" fill="url(#tower)"/>
+  <g clip-path="url(#tc)" fill="#a3303d">
+    <rect x="340" y="330" width="100" height="34"/><rect x="340" y="398" width="100" height="34"/><rect x="340" y="466" width="100" height="34"/>
+    <path d="M340 300h38v210h-38z" fill="#0b1030" opacity=".35"/>
+  </g>
+  <path d="M382 508v-14a8 8 0 0 1 16 0v14z" fill="#251d33"/>
+  <rect x="386" y="346" width="8" height="12" rx="4" fill="#ffd56b"/>
+  <rect x="386" y="414" width="8" height="12" rx="4" fill="#ffd56b"/>
+  <rect x="356" y="292" width="68" height="9" fill="#1a1f33"/>
+  <path d="M358 282h64M362 282v10M374 282v10M386 282v10M398 282v10M410 282v10M420 282v10" stroke="#1a1f33" stroke-width="2"/>
+  <rect x="372" y="250" width="36" height="34" fill="#fff1b0"/>
+  <path d="M384 250v34M396 250v34" stroke="#3b3346" stroke-width="2"/>
+  <path d="M366 252q24-30 48 0z" fill="#8e2a35"/>
+  <path d="M390 228v-14" stroke="#1a1f33" stroke-width="2.5"/><circle cx="390" cy="212" r="3" fill="#1a1f33"/>
+  <circle cx="390" cy="268" r="80" fill="url(#lamp)">
+    <animate attributeName="opacity" values=".85;1;.85" dur="3s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="390" cy="268" r="220" fill="url(#lamp)" opacity=".18"/>
+
+  <!-- foreground swell -->
+  <path d="M0 650c80-18 150 14 230-6s170-30 250-8 160 26 240 4 170-30 250-10 160 22 230 4 70-6 80-6v170H0z" fill="#0a1430" opacity=".9"/>
+  <path d="M120 628c40 10 70 2 100 8M560 600c30 14 60 12 90 22" stroke="#cdd6ff" stroke-width="2" opacity=".3" fill="none" stroke-linecap="round"/>
+  <path d="M0 704c90-20 170 12 260-4s180-28 270-6 170 24 260 2 170-26 260-6 90 10 230 4v106H0z" fill="#040918"/>
+</svg>
+</body>
+</html>

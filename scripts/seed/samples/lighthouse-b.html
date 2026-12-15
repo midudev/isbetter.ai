@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lighthouse SVG</title>
+<style>
+  body { margin: 0; background: #1d2b53; height: 100vh; overflow: hidden; }
+  svg { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+  <!-- Sky -->
+  <rect x="0" y="0" width="1280" height="400" fill="#1d2b53" />
+
+  <!-- Stars -->
+  <g fill="#ffffff">
+    <circle cx="90" cy="70" r="2" />
+    <circle cx="210" cy="140" r="1.5" />
+    <circle cx="330" cy="60" r="2" />
+    <circle cx="420" cy="180" r="1.5" />
+    <circle cx="520" cy="90" r="2.5" />
+    <circle cx="760" cy="80" r="2" />
+    <circle cx="860" cy="170" r="1.5" />
+    <circle cx="960" cy="60" r="2.5" />
+    <circle cx="1060" cy="130" r="2" />
+    <circle cx="1170" cy="70" r="1.5" />
+    <circle cx="1210" cy="220" r="2" />
+    <circle cx="140" cy="250" r="1.5" />
+    <circle cx="300" cy="300" r="2" />
+    <circle cx="1000" cy="290" r="1.5" />
+    <circle cx="60" cy="340" r="1.5" />
+    <circle cx="1120" cy="340" r="2" />
+  </g>
+
+  <!-- Moon -->
+  <circle cx="640" cy="200" r="42" fill="#f6e7b0" />
+  <circle cx="626" cy="190" r="7" fill="#e8d697" />
+  <circle cx="652" cy="212" r="5" fill="#e8d697" />
+
+  <!-- Light beams -->
+  <polygon points="640,285 960,215 960,345" fill="#ffe28a" opacity="0.35" />
+  <polygon points="640,285 320,215 320,345" fill="#ffe28a" opacity="0.35" />
+
+  <!-- Sea -->
+  <rect x="0" y="400" width="1280" height="400" fill="#16213e" />
+
+  <!-- Waves -->
+  <g fill="none" stroke="#2c3e70" stroke-width="3" stroke-linecap="round">
+    <polyline points="80,470 110,455 140,470 170,455 200,470" />
+    <polyline points="380,520 410,505 440,520 470,505 500,520" />
+    <polyline points="820,480 850,465 880,480 910,465 940,480" />
+    <polyline points="1040,560 1070,545 1100,560 1130,545 1160,560" />
+    <polyline points="180,640 210,625 240,640 270,625 300,640" />
+    <polyline points="620,680 650,665 680,680 710,665 740,680" />
+    <polyline points="960,700 990,685 1020,700 1050,685 1080,700" />
+  </g>
+
+  <!-- Reflection -->
+  <g fill="#ffe28a" opacity="0.25">
+    <rect x="610" y="455" width="60" height="6" rx="3" />
+    <rect x="600" y="475" width="80" height="6" rx="3" />
+    <rect x="615" y="495" width="50" height="6" rx="3" />
+    <rect x="605" y="515" width="70" height="6" rx="3" />
+  </g>
+
+  <!-- Island -->
+  <polygon points="540,445 580,410 700,410 740,445" fill="#0f1528" />
+  <polygon points="580,410 610,395 680,395 700,410" fill="#0f1528" />
+
+  <!-- Lighthouse tower -->
+  <polygon points="612,400 668,400 656,300 624,300" fill="#f2f2f2" />
+  <polygon points="616,370 664,370 661,345 619,345" fill="#e94560" />
+  <polygon points="621,325 659,325 657,305 623,305" fill="#e94560" />
+  <rect x="632" y="378" width="16" height="22" fill="#0f1528" />
+
+  <!-- Gallery -->
+  <rect x="616" y="294" width="48" height="8" fill="#0f1528" />
+
+  <!-- Lantern room -->
+  <rect x="626" y="268" width="28" height="26" fill="#ffe28a" />
+  <line x1="640" y1="268" x2="640" y2="294" stroke="#0f1528" stroke-width="2" />
+
+  <!-- Roof -->
+  <polygon points="620,268 660,268 640,246" fill="#e94560" />
+</svg>
+</body>
+</html>

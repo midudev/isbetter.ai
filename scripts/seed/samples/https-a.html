@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How HTTPS keeps your data private</title>
+<style>
+  :root { --bg: #0a0f1e; --panel: #111a2e; --line: #22304d; --ink: #e9eefb; --dim: #8a98b8; --safe: #3ee6c1; --warm: #ffb547; --eve: #ff6b85; --gold: #ffd166; --mono: ui-monospace, Menlo, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(1200px 600px at 50% -10%, #16224a, var(--bg)); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 26px 28px; }
+  header { display: flex; align-items: end; justify-content: space-between; gap: 24px; }
+  .eyebrow { color: var(--safe); font-size: 12px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
+  h1 { margin: 4px 0 2px; font-size: 32px; letter-spacing: -.02em; line-height: 1.15; }
+  header p { margin: 0; color: var(--dim); }
+  .ctrl { display: flex; align-items: center; gap: 8px; }
+  .ctrl button { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+  .ctrl #play { width: 48px; background: var(--safe); color: #062a22; border: 0; }
+  .ctrl span { color: var(--dim); font-size: 13px; min-width: 88px; text-align: right; font-variant-numeric: tabular-nums; }
+  svg.stage { display: block; width: 100%; height: auto; margin: 10px 0 6px; }
+  .win { fill: #0f1729; stroke: var(--line); stroke-width: 1.5; }
+  .chrome { fill: #17223b; }
+  .addr { fill: #0a1120; }
+  .url { fill: var(--dim); font: 11px var(--mono); }
+  .lbl { fill: var(--ink); font-size: 14px; font-weight: 600; text-anchor: middle; }
+  .sub { fill: var(--dim); font-size: 12px; text-anchor: middle; }
+  .wire { stroke: #2b3b5e; stroke-width: 2; stroke-dasharray: 6 6; }
+  .tunnel { fill: rgba(62, 230, 193, .07); stroke: var(--safe); stroke-width: 1.5; opacity: 0; transition: opacity .6s; }
+  .tap { stroke: var(--eve); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .7; }
+  .pkt rect { stroke-width: 1.5; }
+  .pkt text { font: 600 12px var(--mono); text-anchor: middle; dominant-baseline: central; }
+  .plain rect { fill: #2a2412; stroke: var(--warm); } .plain text { fill: var(--warm); }
+  .share rect { fill: #0d2a26; stroke: var(--safe); } .share text { fill: var(--safe); }
+  .cipher rect { fill: #0b2a2a; stroke: var(--safe); stroke-dasharray: 4 3; } .cipher text { fill: #9ff5e2; }
+  .cert rect { fill: #1d2140; stroke: #9aa8ff; } .cert text { fill: #c9d1ff; }
+  .later { opacity: 0; transition: opacity .4s; }
+  .ok, .keys use, .keys text { transform-box: fill-box; transform-origin: center; }
+  .lock .closed, [data-step="5"] .lock .open { display: none; }
+  [data-step="5"] .lock .closed { display: inline; }
+  [data-step="5"] .lock { color: var(--safe); }
+  .lock { color: var(--warm); }
+  [data-step="3"] .ok, [data-step="4"] .ok, [data-step="5"] .ok,
+  [data-step="4"] .keys, [data-step="5"] .keys, [data-step="5"] .tunnel { opacity: 1; }
+  [data-step="3"] .ca { filter: drop-shadow(0 0 10px rgba(154, 168, 255, .8)); }
+  .info { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; min-height: 118px; }
+  .card h2 { margin: 0 0 4px; font-size: 20px; display: flex; gap: 10px; align-items: baseline; }
+  .card h2 small { color: var(--safe); font: 700 13px var(--mono); }
+  .card p { margin: 0; color: #c4cde3; }
+  .eve h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--eve); }
+  .eve code { display: block; white-space: pre-line; font: 13px/1.5 var(--mono); color: #ffd0d9; }
+  .fade { animation: fade .5s ease both; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
+  ol { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  ol button { width: 100%; text-align: left; background: none; border: 0; color: var(--dim); font: inherit; font-size: 13px; padding: 0; cursor: pointer; }
+  ol .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-bottom: 8px; }
+  ol .bar i { display: block; height: 100%; background: var(--safe); transform-origin: left; transform: scaleX(0); }
+  ol li.done .bar i { transform: scaleX(1); opacity: .5; }
+  ol li.on button { color: var(--ink); font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .fade { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="eyebrow">Explained in 5 steps</div>
+      <h1>How HTTPS keeps your data private</h1>
+      <p>All of this happens in about a tenth of a second — every time you see the padlock.</p>
+    </div>
+    <div class="ctrl" aria-label="Playback">
+      <span id="count">Step 1 of 5</span>
+      <button id="prev" aria-label="Previous step"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M11 2 4 8l7 6z"/></svg></button>
+      <button id="play" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" id="playIcon"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg></button>
+      <button id="next" aria-label="Next step"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="m5 2 7 6-7 6z"/></svg></button>
+    </div>
+  </header>
+
+  <svg class="stage" id="stage" viewBox="0 0 1200 410" role="img" aria-label="Browser and server exchanging messages while an eavesdropper listens" data-step="1">
+    <!-- CA -->
+    <g class="ca" transform="translate(600 46)">
+      <circle r="20" fill="#1d2140" stroke="#9aa8ff" stroke-width="1.5"/>
+      <path d="M0-9 3 -2 10-2 4.5 2.5 6.5 9.5 0 5.5-6.5 9.5-4.5 2.5-10-2-3-2z" fill="#9aa8ff"/>
+      <text class="sub" y="38">Certificate Authority</text>
+    </g>
+
+    <!-- tunnel + wire + eve -->
+    <rect class="tunnel" x="300" y="152" width="600" height="76" rx="38"/>
+    <line class="wire" x1="300" y1="190" x2="900" y2="190"/>
+    <line class="tap" x1="600" y1="196" x2="600" y2="300"/>
+    <g transform="translate(600 330)">
+      <circle r="28" fill="#2a1420" stroke="var(--eve)" stroke-width="1.5"/>
+      <path d="M-20-6h40M-14-6c2-14 26-14 28 0" stroke="var(--eve)" stroke-width="3" fill="none"/>
+      <circle cx="-8" cy="5" r="5" fill="none" stroke="#ffd0d9" stroke-width="2"/><circle cx="8" cy="5" r="5" fill="none" stroke="#ffd0d9" stroke-width="2"/>
+      <text class="lbl" y="48" style="fill:var(--eve)">Eavesdropper</text>
+      <text class="sub" y="64">e.g. on public Wi-Fi</text>
+    </g>
+
+    <!-- browser -->
+    <g>
+      <rect class="win" x="40" y="80" width="260" height="210" rx="14"/>
+      <path class="chrome" d="M40 94a14 14 0 0 1 14-14h232a14 14 0 0 1 14 14v20H40z"/>
+      <circle cx="58" cy="97" r="4" fill="#ff5f57"/><circle cx="71" cy="97" r="4" fill="#febc2e"/><circle cx="84" cy="97" r="4" fill="#28c840"/>
+      <rect class="addr" x="96" y="88" width="194" height="18" rx="9"/>
+      <g class="lock" transform="translate(104 90)">
+        <rect x="0" y="6" width="10" height="8" rx="1.5" fill="currentColor"/>
+        <path class="closed" d="M2 6V4a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.6" fill="none"/>
+        <path class="open" d="M2 6V3a3 3 0 0 1 6 0" stroke="currentColor" stroke-width="1.6" fill="none" transform="translate(4 -2)"/>
+      </g>
+      <text class="url" x="120" y="101">https://shop.example</text>
+      <g class="later ok">
+        <rect x="56" y="124" width="228" height="24" rx="6" fill="#0d2a26" stroke="var(--safe)"/>
+        <text class="sub" x="170" y="140" style="fill:var(--safe)">✓ Certificate valid for shop.example</text>
+      </g>
+      <rect x="56" y="170" width="228" height="64" rx="10" fill="#141f37" stroke="var(--line)"/>
+      <text x="72" y="194" class="url">Card number</text>
+      <text x="72" y="218" style="fill:var(--ink);font:600 14px var(--mono)">4242 8812 0034 5519</text>
+      <rect x="56" y="244" width="228" height="30" rx="8" fill="var(--safe)"/><text class="lbl" x="170" y="264" style="fill:#062a22">Pay $49.00</text>
+      <text class="lbl" x="170" y="316">Your browser</text>
+    </g>
+
+    <!-- server -->
+    <g>
+      <text class="lbl" x="1030" y="316">shop.example server</text>
+      <use href="#unit" x="920" y="84"/><use href="#unit" x="920" y="154"/><use href="#unit" x="920" y="224"/>
+    </g>
+
+    <!-- keys -->
+    <defs>
+      <g id="unit"><rect width="220" height="62" rx="10" fill="#0f1729" stroke="var(--line)" stroke-width="1.5"/><circle cx="22" cy="31" r="4" fill="var(--safe)"/><path d="M140 21v20m12-20v20m12-20v20m12-20v20m12-20v20m12-20v20" stroke="#2b3b5e" stroke-width="3" stroke-linecap="round"/></g>
+      <g id="key"><circle r="7" fill="none" stroke="currentColor" stroke-width="3"/><path d="M7 0h20M21 0v7M26 0v5" stroke="currentColor" stroke-width="3" fill="none"/></g>
+    </defs>
+    <g class="later keys">
+      <use href="#key" x="80" y="356" style="color:var(--safe)"/><text class="sub" x="96" y="384">private key</text>
+      <use href="#key" x="200" y="356" style="color:var(--gold)" class="sess"/><text class="sub sess" x="216" y="384" style="fill:var(--gold)">session key</text>
+      <use href="#key" x="950" y="356" style="color:var(--safe)"/><text class="sub" x="966" y="384">private key</text>
+      <use href="#key" x="1070" y="356" style="color:var(--gold)" class="sess"/><text class="sub sess" x="1086" y="384" style="fill:var(--gold)">session key</text>
+    </g>
+    <g id="packets"></g>
+  </svg>
+
+  <section class="info">
+    <div class="card" id="caption" aria-live="polite"></div>
+    <div class="card eve"><h3>What the eavesdropper sees</h3><code id="eve"></code></div>
+  </section>
+  <ol id="rail"></ol>
+</main>
+
+<script>
+const STEPS = [
+  { label: "Connect", caption: "Your browser opens a TCP connection to the server on port 443. Three tiny packets (SYN, SYN-ACK, ACK) confirm both sides can hear each other.",
+    eve: "SYN → SYN-ACK → ACK\nI see who is talking to whom. Nothing else.",
+    packets: [[1, "SYN", 200, "plain"], [-1, "SYN-ACK", 1500, "plain"], [1, "ACK", 2800, "plain"]] },
+  { label: "Say hello", caption: "The browser sends a Client Hello with the TLS versions and ciphers it supports. The server replies with a Server Hello, picking the strongest option both know.",
+    eve: "TLS 1.3 · AES-256-GCM · X25519\nReadable, but it's only the menu.",
+    packets: [[1, "Client Hello", 200, "plain"], [-1, "Server Hello", 1900, "plain"]] },
+  { label: "Prove identity", caption: "The server sends its certificate: its public key, signed by a Certificate Authority your browser already trusts. A fake server can't forge that signature.",
+    eve: "Certificate for shop.example, signed by a CA.\nPublic anyway, and I can't fake it.",
+    packets: [[-1, "Certificate", 300, "cert"]] },
+  { label: "Agree on a key", caption: "Each side makes a temporary key pair and sends only the public half. Mixed with their own private key, both get the same session key, which never travels.",
+    eve: "Key shares: 3f9a…c21e, 77b0…e4d2\nUseless without a private key.",
+    packets: [[1, "Key share A", 200, "share"], [-1, "Key share B", 1300, "share"]] },
+  { label: "Talk privately", caption: "Every request and response is now encrypted with the session key and checked for tampering. Your card number crosses the wire as noise, and the padlock closes.",
+    eve: "9f3a 77c1 e02b 4d8e 1a90 c3f7 …\nJust noise. I can't read or change it.",
+    packets: [[1, "9f3a·77c1·e02b", 200, "cipher"], [-1, "c3f7·1a90·4d8e", 1300, "cipher"], [1, "e8b2·05dd·91f4", 2400, "cipher"], [-1, "3c6e·a71b·0f52", 3500, "cipher"]] },
+];
+const DUR = 5600;
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), layer = $("packets"), rail = $("rail");
+const SVGNS = "http://www.w3.org/2000/svg", pad = (n) => String(n).padStart(2, "0");
+let step = 0, turn = 0, playing = true, live = [];
+
+rail.innerHTML = STEPS.map((s, i) => `<li><div class="bar"><i></i></div><button data-i="${i}">${pad(i + 1)} · ${s.label}</button></li>`).join("");
+rail.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) go(+b.dataset.i); });
+
+function packet([dir, text, delay, kind]) {
+  const g = document.createElementNS(SVGNS, "g");
+  g.setAttribute("class", `pkt ${kind}`);
+  const w = Math.max(64, text.length * 8.4 + 26);
+  g.innerHTML = `<rect x="${-w / 2}" y="-14" width="${w}" height="28" rx="14"/><text>${text}</text>`;
+  layer.append(g);
+  const y = dir > 0 ? 170 : 210, a = 300 + w / 2 + 8, b = 900 - w / 2 - 8;
+  const [from, to] = dir > 0 ? [a, b] : [b, a];
+  g.style.opacity = 0;
+  live.push(g.animate(
+    [{ transform: `translate(${from}px,${y}px)`, opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { transform: `translate(${to}px,${y}px)`, opacity: 0 }],
+    { duration: 1700, delay, easing: "cubic-bezier(.45,.05,.35,1)", fill: "both" },
+  ));
+}
+
+function enter(selector, delay) {
+  stage.querySelectorAll(selector).forEach((el) => live.push(el.animate([{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "none" }], { duration: 500, delay, easing: "cubic-bezier(.2,1.4,.4,1)", fill: "backwards", composite: "replace" })));
+}
+
+function go(i) {
+  live.forEach((a) => a.cancel());
+  live = [];
+  layer.replaceChildren();
+  step = (i + STEPS.length) % STEPS.length;
+  const s = STEPS[step];
+  stage.dataset.step = step + 1;
+  $("count").textContent = `Step ${step + 1} of ${STEPS.length}`;
+  $("caption").innerHTML = `<h2 class="fade"><small>${pad(step + 1)}</small>${s.label}</h2><p class="fade" style="animation-delay:.08s">${s.caption}</p>`;
+  $("eve").textContent = "listening…";
+  $("eve").className = "";
+  const token = ++turn;
+  setTimeout(() => { if (token === turn) { $("eve").textContent = s.eve; $("eve").className = "fade"; } }, playing ? 900 : 0);
+  s.packets.forEach(packet);
+  if (step === 2) { enter(".ok", 2100); }
+  if (step === 3) { enter(".keys use:not(.sess)", 0); enter(".sess", 3200); }
+  [...rail.children].forEach((li, k) => { li.className = k < step ? "done" : k === step ? "on" : ""; });
+  const bar = rail.children[step].querySelector("i");
+  const timer = bar.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: DUR, fill: "forwards" });
+  timer.onfinish = () => go(step + 1);
+  live.push(timer);
+  if (!playing) live.forEach((a) => a.pause());
+}
+
+function setPlaying(p) {
+  playing = p;
+  live.forEach((a) => (p ? a.playState === "paused" && a.play() : a.pause()));
+  $("play").setAttribute("aria-label", p ? "Pause" : "Play");
+  $("playIcon").innerHTML = p ? '<path d="M4 2h3v12H4zM9 2h3v12H9z"/>' : '<path d="m4 2 10 6-10 6z"/>';
+}
+$("play").onclick = () => setPlaying(!playing);
+$("prev").onclick = () => go(step - 1);
+$("next").onclick = () => go(step + 1);
+addEventListener("keydown", (e) => {
+  if (e.key === " ") { e.preventDefault(); setPlaying(!playing); }
+  if (e.key === "ArrowRight") go(step + 1);
+  if (e.key === "ArrowLeft") go(step - 1);
+});
+go(0);
+</script>
+</body>
+</html>

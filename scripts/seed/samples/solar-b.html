@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Solar System</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    overflow: hidden;
+    font-family: Arial, Helvetica, sans-serif;
+    color: #fff;
+    background: radial-gradient(ellipse at center, #1b2338 0%, #090b14 70%);
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 20% 30%, #fff, transparent),
+      radial-gradient(1px 1px at 70% 20%, #fff, transparent),
+      radial-gradient(1px 1px at 40% 80%, #ddd, transparent),
+      radial-gradient(1px 1px at 85% 65%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 10% 70%, #fff, transparent),
+      radial-gradient(1px 1px at 55% 45%, #ccc, transparent);
+    background-size: 300px 300px;
+    opacity: .6;
+  }
+  h1 { position: fixed; top: 16px; left: 20px; margin: 0; font-size: 22px; font-weight: normal; z-index: 5; }
+  .scene {
+    position: fixed;
+    inset: 0;
+    perspective: 1400px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+  }
+  .system {
+    position: relative;
+    width: 0;
+    height: 0;
+    transform-style: preserve-3d;
+    transform: rotateX(var(--tilt, 62deg)) rotateZ(var(--spin, 0deg));
+  }
+  .sun {
+    position: absolute;
+    width: 84px;
+    height: 84px;
+    left: -42px;
+    top: -42px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 40%, #fff6b0, #ffb300 55%, #ff7a00);
+    box-shadow: 0 0 60px 20px rgba(255, 170, 0, .45);
+    transform: rotateX(calc(-1 * var(--tilt, 62deg)));
+  }
+  .orbit {
+    position: absolute;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 50%;
+    transform-style: preserve-3d;
+    animation: orbit linear infinite;
+  }
+  .planet {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    border-radius: 50%;
+    cursor: pointer;
+    transform-style: preserve-3d;
+    animation: counter linear infinite;
+  }
+  .planet:hover { outline: 2px solid rgba(255,255,255,.6); outline-offset: 3px; }
+  .saturn::after {
+    content: "";
+    position: absolute;
+    left: -45%;
+    top: 35%;
+    width: 190%;
+    height: 30%;
+    border: 3px solid rgba(230, 210, 160, .75);
+    border-radius: 50%;
+    transform: rotate(-15deg);
+  }
+  @keyframes orbit { to { transform: rotateZ(360deg); } }
+  @keyframes counter {
+    from { transform: translate(-50%, -50%) rotateZ(0deg) rotateX(calc(-1 * var(--tilt, 62deg))); }
+    to { transform: translate(-50%, -50%) rotateZ(-360deg) rotateX(calc(-1 * var(--tilt, 62deg))); }
+  }
+  .controls {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    background: rgba(0, 0, 0, .5);
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    z-index: 5;
+  }
+  .controls input { vertical-align: middle; }
+  .info {
+    position: fixed;
+    top: 60px;
+    right: 20px;
+    width: 250px;
+    background: rgba(255, 255, 255, .95);
+    color: #222;
+    padding: 16px;
+    border-radius: 8px;
+    display: none;
+    z-index: 5;
+  }
+  .info h2 { margin: 0 0 8px; font-size: 20px; }
+  .info p { margin: 4px 0; font-size: 14px; }
+  .info button { margin-top: 10px; padding: 4px 10px; }
+  .help { position: fixed; bottom: 24px; right: 20px; font-size: 12px; color: #aaa; z-index: 5; }
+</style>
+</head>
+<body>
+<h1>🪐 3D Solar System</h1>
+
+<div class="scene" id="scene">
+  <div class="system" id="system">
+    <div class="sun" title="Sun"></div>
+  </div>
+</div>
+
+<div class="controls">
+  <label>Speed: <input type="range" id="speed" min="0.2" max="5" step="0.1" value="1"></label>
+  <span id="speedVal">1x</span>
+</div>
+
+<div class="info" id="info">
+  <h2 id="infoName"></h2>
+  <p id="infoText"></p>
+  <p><b>Distance from Sun:</b> <span id="infoDist"></span></p>
+  <p><b>Orbital period:</b> <span id="infoPeriod"></span></p>
+  <button onclick="document.getElementById('info').style.display='none'">Close</button>
+</div>
+
+<div class="help">Drag to rotate the view • Click a planet for info</div>
+
+<script>
+  const planets = [
+    { name: "Mercury", size: 7, orbit: 150, period: 4, color: "#a9a9a9", dist: "57.9 million km", year: "88 days", text: "The smallest planet and closest to the Sun." },
+    { name: "Venus", size: 12, orbit: 200, period: 7, color: "#e8c27a", dist: "108.2 million km", year: "225 days", text: "The hottest planet, with a thick toxic atmosphere." },
+    { name: "Earth", size: 13, orbit: 260, period: 10, color: "#3b82f6", dist: "149.6 million km", year: "365 days", text: "Our home planet, the only one known to have life." },
+    { name: "Mars", size: 9, orbit: 320, period: 15, color: "#d9534f", dist: "227.9 million km", year: "687 days", text: "The Red Planet, home of Olympus Mons." },
+    { name: "Jupiter", size: 34, orbit: 430, period: 30, color: "#d2a679", dist: "778.5 million km", year: "11.9 years", text: "The largest planet in the solar system." },
+    { name: "Saturn", size: 28, orbit: 540, period: 45, color: "#e3cf8f", dist: "1.43 billion km", year: "29.5 years", text: "Famous for its beautiful ring system." },
+    { name: "Uranus", size: 18, orbit: 640, period: 60, color: "#8fd8e0", dist: "2.87 billion km", year: "84 years", text: "An ice giant that rotates on its side." },
+    { name: "Neptune", size: 17, orbit: 730, period: 80, color: "#4169e1", dist: "4.5 billion km", year: "165 years", text: "The farthest planet, with supersonic winds." }
+  ];
+
+  const system = document.getElementById("system");
+  const els = [];
+
+  planets.forEach(function (p) {
+    const orbit = document.createElement("div");
+    orbit.className = "orbit";
+    orbit.style.width = p.orbit + "px";
+    orbit.style.height = p.orbit + "px";
+    orbit.style.left = -p.orbit / 2 + "px";
+    orbit.style.top = -p.orbit / 2 + "px";
+
+    const planet = document.createElement("div");
+    planet.className = "planet" + (p.name === "Saturn" ? " saturn" : "");
+    planet.style.width = p.size + "px";
+    planet.style.height = p.size + "px";
+    planet.style.background = "radial-gradient(circle at 30% 30%, #fff8, " + p.color + " 45%, #000a)";
+    planet.title = p.name;
+    planet.addEventListener("click", function (e) {
+      e.stopPropagation();
+      showInfo(p);
+    });
+
+    orbit.appendChild(planet);
+    system.appendChild(orbit);
+    els.push({ orbit: orbit, planet: planet, p: p });
+  });
+
+  function setSpeed(s) {
+    els.forEach(function (e) {
+      const d = e.p.period / s + "s";
+      e.orbit.style.animationDuration = d;
+      e.planet.style.animationDuration = d;
+    });
+    document.getElementById("speedVal").textContent = s + "x";
+  }
+  setSpeed(1);
+  document.getElementById("speed").addEventListener("input", function () {
+    setSpeed(parseFloat(this.value));
+  });
+
+  function showInfo(p) {
+    document.getElementById("infoName").textContent = p.name;
+    document.getElementById("infoText").textContent = p.text;
+    document.getElementById("infoDist").textContent = p.dist;
+    document.getElementById("infoPeriod").textContent = p.year;
+    document.getElementById("info").style.display = "block";
+  }
+
+  // Drag to rotate
+  let dragging = false, lastX = 0, lastY = 0, tilt = 62, spin = 0;
+  const scene = document.getElementById("scene");
+  scene.addEventListener("mousedown", function (e) { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+  window.addEventListener("mouseup", function () { dragging = false; });
+  window.addEventListener("mousemove", function (e) {
+    if (!dragging) return;
+    spin += (e.clientX - lastX) * 0.3;
+    tilt = Math.max(20, Math.min(80, tilt - (e.clientY - lastY) * 0.3));
+    lastX = e.clientX;
+    lastY = e.clientY;
+    system.style.setProperty("--spin", spin + "deg");
+    document.documentElement.style.setProperty("--tilt", tilt + "deg");
+  });
+</script>
+</body>
+</html>

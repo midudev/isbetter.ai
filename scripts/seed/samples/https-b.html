@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How HTTPS Works</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #f0f4f8;
+    color: #333;
+    margin: 0;
+    padding: 30px;
+    text-align: center;
+  }
+  h1 { margin: 0 0 6px; color: #1a365d; }
+  .subtitle { color: #666; margin-bottom: 24px; }
+  .diagram {
+    position: relative;
+    max-width: 1000px;
+    height: 300px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  }
+  .box {
+    position: absolute;
+    top: 60px;
+    width: 160px;
+    height: 110px;
+    border: 3px solid #2b6cb0;
+    border-radius: 10px;
+    background: #ebf8ff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+  }
+  .box .icon { font-size: 40px; }
+  #browser { left: 50px; }
+  #server { right: 50px; }
+  .line {
+    position: absolute;
+    top: 115px;
+    left: 216px;
+    right: 216px;
+    border-top: 3px dashed #a0aec0;
+  }
+  .line.secure { border-top: 3px solid #38a169; }
+  #message {
+    position: absolute;
+    top: 95px;
+    left: 230px;
+    padding: 6px 12px;
+    background: #fefcbf;
+    border: 2px solid #d69e2e;
+    border-radius: 6px;
+    font-size: 14px;
+    white-space: nowrap;
+    transition: left 1.5s ease-in-out;
+  }
+  #message.encrypted { background: #c6f6d5; border-color: #38a169; font-family: monospace; }
+  .hacker {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 14px;
+    color: #c53030;
+  }
+  .hacker .icon { font-size: 34px; display: block; }
+  .caption {
+    max-width: 800px;
+    margin: 24px auto 0;
+    min-height: 60px;
+    font-size: 18px;
+    line-height: 1.5;
+  }
+  .steps {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    list-style: none;
+    padding: 0;
+    margin: 20px 0;
+  }
+  .steps li {
+    padding: 8px 16px;
+    border-radius: 20px;
+    background: #e2e8f0;
+    font-size: 14px;
+  }
+  .steps li.active { background: #2b6cb0; color: #fff; }
+  button {
+    padding: 10px 24px;
+    font-size: 16px;
+    border: none;
+    border-radius: 6px;
+    background: #2b6cb0;
+    color: #fff;
+    cursor: pointer;
+  }
+  button:hover { background: #2c5282; }
+</style>
+</head>
+<body>
+  <h1>How HTTPS Works 🔒</h1>
+  <p class="subtitle">A simple animated guide to secure connections</p>
+
+  <div class="diagram">
+    <div class="box" id="browser"><span class="icon">💻</span>Browser</div>
+    <div class="box" id="server"><span class="icon">🖥️</span>Server</div>
+    <div class="line" id="line"></div>
+    <div id="message">Hello!</div>
+    <div class="hacker"><span class="icon">🕵️</span><span id="hackerSees">Hacker sees: —</span></div>
+  </div>
+
+  <ul class="steps" id="steps">
+    <li>1. Hello</li>
+    <li>2. Certificate</li>
+    <li>3. Key Exchange</li>
+    <li>4. Encrypted Data</li>
+  </ul>
+
+  <div class="caption" id="caption"></div>
+
+  <button id="toggle">⏸ Pause</button>
+
+<script>
+  const steps = [
+    { msg: "Client Hello 👋", from: "browser", sees: "Client Hello", encrypted: false },
+    { msg: "📜 Certificate", from: "server", sees: "Server certificate", encrypted: false },
+    { msg: "🔑 Key Exchange", from: "browser", sees: "Public keys only", encrypted: false },
+    { msg: "x8#kL2@pQ!", from: "browser", sees: "x8#kL2@pQ! (gibberish)", encrypted: true }
+  ];
+
+  const captions = [
+    "<b>Step 1:</b> The browser says hello to the server and lists the encryption methods it supports.",
+    "<b>Step 2:</b> The server sends its SSL certificate to prove it is who it says it is.",
+    "<b>Step 3:</b> Browser and server exchange keys to create a shared secret session key.",
+    "<b>Step 4:</b> All data is now encrypted. Even if someone intercepts it, they can't read it!"
+  ];
+
+  let current = 0;
+  let captionIndex = 0;
+  let playing = true;
+  const message = document.getElementById("message");
+  const items = document.querySelectorAll("#steps li");
+
+  function showStep(i) {
+    const s = steps[i];
+    items.forEach((li, idx) => li.classList.toggle("active", idx === i));
+    message.textContent = s.msg;
+    message.classList.toggle("encrypted", s.encrypted);
+    document.getElementById("line").classList.toggle("secure", s.encrypted);
+    document.getElementById("hackerSees").textContent = "Hacker sees: " + s.sees;
+
+    // jump to start side, then animate to the other side
+    message.style.transition = "none";
+    message.style.left = s.from === "browser" ? "230px" : "650px";
+    setTimeout(() => {
+      message.style.transition = "left 1.5s ease-in-out";
+      message.style.left = s.from === "browser" ? "650px" : "230px";
+    }, 50);
+  }
+
+  function showCaption(i) {
+    document.getElementById("caption").innerHTML = captions[i];
+  }
+
+  showStep(0);
+  showCaption(0);
+
+  // animation timer
+  setInterval(() => {
+    if (!playing) return;
+    current = (current + 1) % steps.length;
+    showStep(current);
+  }, 3000);
+
+  // caption timer
+  setInterval(() => {
+    if (!playing) return;
+    captionIndex = (captionIndex + 1) % captions.length;
+    showCaption(captionIndex);
+  }, 3500);
+
+  document.getElementById("toggle").addEventListener("click", function () {
+    playing = !playing;
+    this.textContent = playing ? "⏸ Pause" : "▶ Play";
+  });
+</script>
+</body>
+</html>
