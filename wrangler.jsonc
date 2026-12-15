@@ -13,6 +13,12 @@
 			"migrations_dir": "migrations"
 		}
 	],
+	"r2_buckets": [
+		{
+			"binding": "RECORDINGS",
+			"bucket_name": "isbetter-recordings"
+		}
+	],
 	"kv_namespaces": [
 		{
 			"binding": "RATE_LIMIT_KV",

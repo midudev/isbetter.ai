@@ -18,8 +18,16 @@ pnpm-debug.log*
 .env
 .env.production
 
+# local Cloudflare secrets (wrangler / astro dev)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
 # macOS-specific files
 .DS_Store
 
 # jetbrains setting folder
 .idea/
+
+# cf: build output, generated types, local state
+.cloudflare/

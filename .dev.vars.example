@@ -1,0 +1,19 @@
+# Copy to .dev.vars for local development (`astro dev` reads it; restart
+# the dev server after editing). In production set them with
+# `cf workers secrets update <NAME> --worker isbetter-ai`.
+
+# Encrypts blind duel tokens (AES-GCM key derived with HKDF). Min 32 chars: `openssl rand -hex 24`
+DUEL_SECRET=
+# Bearer token for the admin API / recording + seed scripts
+# (Authorization: Bearer <token>). Min 32 chars: `openssl rand -hex 24`
+ADMIN_TOKEN=
+# Comma-separated emails whose signed-in session gets admin rights (case-insensitive).
+# Add dev@localhost to make the local /auth/dev user an admin.
+ADMIN_EMAILS=
+# Google OAuth "Web application" client (Google Cloud console → APIs & Services →
+# Credentials). Authorized redirect URIs:
+#   http://localhost:4321/auth/google/callback   (local; use your dev server's port)
+#   https://isbetter.ai/auth/google/callback      (production)
+# Leave empty locally to sign in with GET /auth/dev?returnTo=/ instead.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
