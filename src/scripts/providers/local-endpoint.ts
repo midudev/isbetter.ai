@@ -104,3 +104,29 @@ export function localEndpointBlockReason(
     ? `The browser blocks http://${parsed.host} from this https page until you allow local network access — accept the prompt, serve the model over https, or forward it to localhost: ${forward}`
     : `The browser blocks http://${parsed.host} from this https page (mixed content). Use its LAN IP or a .local name so the browser can treat it as local, serve it over https, or forward it to localhost: ${forward}`;
 }
+
+/** Bare LAN addresses are common in llama.cpp setups. Preserve explicit
+ * prefixes and HTTPS. Only infer plain HTTP for a local address. */
+export function localBaseUrl(input: string): string {
+  const value = input.trim();
+  const explicit = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+  const url = parse(explicit ? value : `http://${value}`);
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
+      (!explicit && !isLoopbackHost(url.hostname) && !isLocalNetworkHost(url.hostname))) {
+    throw new Error("Enter the server base URL, e.g. http://192.168.1.20:8080/v1");
+  }
+  const path = url.pathname.replace(/\/+$/, "").replace(/\/(models|chat\/completions)$/, "");
+  return url.origin + path;
+}
+
+/** Prefer /v1 at a bare origin but retain support for servers mounted at /. */
+export async function fetchLocalModels(input: string, signal?: AbortSignal) {
+  const base = localBaseUrl(input);
+  const init = { ...localFetchInit(base), signal };
+  const bare = base === new URL(base).origin;
+  if (bare) {
+    const response = await fetch(`${base}/v1/models`, init);
+    if (response.status !== 404 && response.status !== 405) return { response, base: `${base}/v1` };
+  }
+  return { response: await fetch(`${base}/models`, init), base };
+}

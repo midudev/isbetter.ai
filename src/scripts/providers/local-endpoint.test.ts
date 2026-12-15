@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  fetchLocalModels,
+  localBaseUrl,
   isLocalNetworkHost,
   isLoopbackHost,
   localEndpointBlockReason,
@@ -68,5 +70,35 @@ describe("local endpoint", () => {
   it("flags a base URL that is not a URL at all", () => {
     expect(localEndpointBlockReason("192.168.17.24:8080", "https:")).toContain("not a valid URL");
     expect(localEndpointBlockReason("gpu.local:8080", "https:")).toContain("missing the http://");
+  });
+});
+
+describe("local discovery", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("normalizes bare addresses and preserves custom paths", () => {
+    expect(localBaseUrl("192.168.17.24:8080/")).toBe("http://192.168.17.24:8080");
+    expect(localBaseUrl("[fd00::1]:8080/v1/models")).toBe("http://[fd00::1]:8080/v1");
+    expect(localBaseUrl("https://server.example.net/llm/chat/completions")).toBe("https://server.example.net/llm");
+    expect(() => localBaseUrl("file:///tmp/test")).toThrow();
+    expect(() => localBaseUrl("https://user:pass@server.local")).toThrow();
+  });
+
+  it("discovers llama.cpp at /v1 and passes the LAN hint without custom headers", async () => {
+    const get = vi.fn().mockResolvedValue(Response.json({ data: [] }));
+    vi.stubGlobal("fetch", get);
+    const { base } = await fetchLocalModels("192.168.17.24:8080");
+    expect(get).toHaveBeenCalledExactlyOnceWith("http://192.168.17.24:8080/v1/models", { targetAddressSpace: "local", signal: undefined });
+    expect(base + "/chat/completions").toBe("http://192.168.17.24:8080/v1/chat/completions");
+  });
+
+  it("falls back to root on 404 and respects explicit VPN base paths", async () => {
+    const get = vi.fn().mockResolvedValueOnce(new Response("", { status: 404 })).mockResolvedValue(Response.json({ data: [] }));
+    vi.stubGlobal("fetch", get);
+    expect((await fetchLocalModels("http://100.100.1.1")).base).toBe("http://100.100.1.1");
+    await fetchLocalModels("http://gpu.local/llm/v1");
+    expect(get.mock.calls.map(([url]) => url)).toEqual([
+      "http://100.100.1.1/v1/models", "http://100.100.1.1/models", "http://gpu.local/llm/v1/models",
+    ]);
   });
 });
