@@ -13,6 +13,8 @@ describe("provider registry", () => {
     expect(PROVIDER_IDS).toEqual([
       "local",
       "openrouter",
+      "opencode-go",
+      "opencode-zen",
       "openai",
       "anthropic",
       "google",
@@ -131,5 +133,34 @@ describe("provider registry", () => {
       prompt: 3 / 1e6,
       completion: 15 / 1e6,
     });
+  });
+});
+
+describe("OpenCode providers", () => {
+  it("uses separate connectors and never forwards an API key to loopback", () => {
+    const go = PROVIDERS["opencode-go"];
+    const zen = PROVIDERS["opencode-zen"];
+    expect(go.chatUrl).not.toBe(zen.chatUrl);
+    expect(() => go.headers("sk-real-key")).toThrow(/pairing/);
+    const token = "ib-" + crypto.randomUUID();
+    expect(zen.headers(token).Authorization).toBe("Bearer " + token);
+    expect(zen.body("test", "rules", "hello")).toEqual({ model: "test", system: "rules", user: "hello" });
+    expect(go.parseModels({ data: [{ id: "kimi", context_length: 4096 }] })[0])
+      .toMatchObject({ id: "kimi", context: 4096, promptPrice: null });
+  });
+
+  it("preserves text and usage across OpenCode stream formats", () => {
+    const { parse } = PROVIDERS["opencode-go"];
+    expect(parse({ choices: [{ delta: { content: "a" } }] }).content).toBe("a");
+    expect(parse({ type: "content_block_delta", delta: { type: "text_delta", text: "b" } }).content).toBe("b");
+    expect(parse({ type: "message_delta", usage: { output_tokens: 4, cost: 0 } }).usage)
+      .toEqual({ completion_tokens: 4, cost: 0 });
+    expect(parse({ type: "response.output_text.delta", delta: "c" }).content).toBe("c");
+    expect(parse({ type: "response.completed", response: { usage: { input_tokens: 6, output_tokens: 3, cost: 0.02 } } }).usage)
+      .toEqual({ prompt_tokens: 6, completion_tokens: 3, cost: 0.02 });
+    expect(parse({
+      candidates: [{ content: { parts: [{ text: "d" }, { text: "thinking", thought: true }] } }],
+      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 2, thoughtsTokenCount: 3, cost: 0 },
+    })).toMatchObject({ content: "d", reasoning: "thinking", usage: { prompt_tokens: 1, completion_tokens: 5, cost: 0 } });
   });
 });

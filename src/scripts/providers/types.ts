@@ -1,6 +1,8 @@
 export type ProviderId =
   | "local"
   | "openrouter"
+  | "opencode-go"
+  | "opencode-zen"
   | "openai"
   | "anthropic"
   | "google"

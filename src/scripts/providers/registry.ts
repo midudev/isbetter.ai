@@ -1,4 +1,5 @@
 import type { Chunk, ModelInfo, Provider, ProviderId, UsageInfo } from "./types";
+import openCodeLogo from "@lobehub/icons-static-svg/icons/opencode.svg?url";
 import openAILogo from "@lobehub/icons-static-svg/icons/openai.svg?url";
 import anthropicLogo from "@lobehub/icons-static-svg/icons/anthropic.svg?url";
 import geminiLogo from "@lobehub/icons-static-svg/icons/gemini-color.svg?url";
@@ -266,6 +267,69 @@ function compatibleProvider(
   };
 }
 
+// OpenCode serves different SSE protocols depending on the selected model.
+export function parseOpenCodeChunk(value: unknown): Chunk {
+  const event = asObject(value);
+  if (event.type?.startsWith("response.")) {
+    const response = event.response;
+    if (event.type === "response.failed") throw new Error(response?.error?.message || "OpenCode request failed");
+    const usage = response?.usage;
+    return {
+      content: event.type === "response.output_text.delta" ? textFrom(event.delta) : "",
+      reasoning: event.type === "response.reasoning_summary_text.delta" ? textFrom(event.delta) : "",
+      usage: usage ? { prompt_tokens: usage.input_tokens, completion_tokens: usage.output_tokens, cost: usage.cost } : null,
+      ...(event.type === "response.incomplete" && { finishReason: "length" }),
+    };
+  }
+  if (event.candidates || event.usageMetadata) {
+    const candidate = event.candidates?.[0];
+    const parts: JsonObject[] = candidate?.content?.parts ?? [];
+    const usage = event.usageMetadata;
+    return {
+      content: textFrom(parts.filter((part) => !part.thought)),
+      reasoning: textFrom(parts.filter((part) => part.thought)),
+      usage: usage ? {
+        prompt_tokens: usage.promptTokenCount,
+        completion_tokens: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0),
+        total_tokens: usage.totalTokenCount,
+        cost: usage.cost,
+      } : null,
+      ...(candidate?.finishReason === "MAX_TOKENS" && { finishReason: "length" }),
+    };
+  }
+  if (!event.type) return parseOpenAIChunk(value);
+  const chunk = parseAnthropicChunk(value);
+  if (typeof event.usage?.cost === "number") chunk.usage = { ...chunk.usage, cost: event.usage.cost };
+  return chunk;
+}
+
+function openCodeProvider(plan: "go" | "zen"): Provider {
+  const go = plan === "go";
+  const base = `http://127.0.0.1:${go ? 13471 : 13472}`;
+  return {
+    id: `opencode-${plan}`,
+    name: go ? "OpenCode Go" : "OpenCode Zen",
+    short: go ? "Go" : "Zen",
+    color: "#ededed",
+    logo: openCodeLogo,
+    logoMonochrome: true,
+    keyPlaceholder: "ib-… (local pairing code)",
+    keyUrl: "https://opencode.ai/console",
+    credentialLabel: "pairing code",
+    credentialHelp: go ? "Go subscription" : "Pay as you go · billed to your OpenCode balance",
+    browserSupport: "variable",
+    modelsUrl: `${base}/models`,
+    chatUrl: `${base}/chat/completions`,
+    headers: (token) => {
+      if (!/^ib-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(token)) throw new Error("Enter the pairing code from the local OpenCode connector.");
+      return bearerHeaders(token);
+    },
+    body: (model, system, user) => ({ model, system, user }),
+    parse: parseOpenCodeChunk,
+    parseModels: openRouterModels,
+  };
+}
+
 export const PROVIDERS: Record<ProviderId, Provider> = {
   local: {
     id: "local",
@@ -289,7 +353,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     id: "openrouter",
     name: "OpenRouter",
     short: "OR",
-    color: "#d8ff3e",
+    color: "#a1a1a1",
     logo: OPENROUTER_LOGO,
     logoMonochrome: true,
     keyPlaceholder: "sk-or-v1-…",
@@ -311,6 +375,8 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     parse: parseOpenAIChunk,
     parseModels: openRouterModels,
   },
+  "opencode-go": openCodeProvider("go"),
+  "opencode-zen": openCodeProvider("zen"),
   openai: compatibleProvider({
     id: "openai",
     name: "OpenAI",
