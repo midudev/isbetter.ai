@@ -62,7 +62,7 @@ Enter a base URL such as `http://192.168.17.24:8080/v1` under Local. Bare privat
 - [Tailwind CSS 4](https://tailwindcss.com) for styling
 - [Cloudflare D1](https://developers.cloudflare.com/d1/) for shared battles, the curated catalog, users, votes and the leaderboard
 - [Cloudflare R2](https://developers.cloudflare.com/r2/) for recorded run outputs (`runs/{runId}.json`)
-- [Vitest](https://vitest.dev) for unit tests
+- `bun test` for unit tests
 - Streaming responses over SSE with a per-provider registry (`src/scripts/providers/`)
 
 ## Getting started
@@ -85,7 +85,7 @@ Open `http://localhost:4321/playground`, press <kbd>K</kbd> to add at least one 
 | `pnpm dev` | Start the local dev server at `localhost:4321` |
 | `pnpm build` | Build the production site to `./dist/` |
 | `pnpm preview` | Preview the production build locally |
-| `pnpm test` | Run the unit test suite (Vitest) |
+| `pnpm test` | Run the unit test suite (`bun test`) |
 | `pnpm check` | Type-check the project (`astro check`) |
 | `pnpm seed:dev [url]` | Fill the local dev site with sample prompts, runs, users and votes |
 | `pnpm record --target <url>` | Record the curated catalog through OpenRouter (see below) |

@@ -21,7 +21,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "check": "astro check",
-    "test": "vitest run",
+    "test": "bun test --parallel=4 --parallel-delay=0",
     "preview": "astro preview",
     "astro": "astro",
     "seed:dev": "node scripts/seed-dev.mjs",
@@ -41,8 +41,8 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@cloudflare/vite-plugin": "^2.0.3",
-    "cf": "^1.1.0",
+    "cf": "^1.2.0",
     "typescript": "6.0.3",
-    "vitest": "5.0.3"
+    "bun-types": "1.5.0"
   }
 }

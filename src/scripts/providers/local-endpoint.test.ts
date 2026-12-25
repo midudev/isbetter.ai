@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import {
   fetchLocalModels,
   localBaseUrl,
@@ -38,10 +38,10 @@ describe("local endpoint", () => {
   });
 
   it("annotates only LAN requests so the local network permission can apply", () => {
-    expect(localFetchInit("http://192.168.17.24:8080/v1")).toEqual({
+    expect<object>(localFetchInit("http://192.168.17.24:8080/v1")).toEqual({
       targetAddressSpace: "local",
     });
-    expect(localFetchInit("http://gpu.local:8080/v1")).toEqual({ targetAddressSpace: "local" });
+    expect<object>(localFetchInit("http://gpu.local:8080/v1")).toEqual({ targetAddressSpace: "local" });
     expect(localFetchInit("http://localhost:11434/v1")).toEqual({});
     expect(localFetchInit("https://models.example.com/v1")).toEqual({});
     expect(localFetchInit("not a url")).toEqual({});

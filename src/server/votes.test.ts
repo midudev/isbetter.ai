@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "bun:test";
 import { sealDuelToken } from "./duel-token";
 import { createDuel } from "./duels";
 import { setPromptPublished, type RunMeta } from "./catalog";
