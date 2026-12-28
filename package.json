@@ -13,7 +13,7 @@
   },
   "author": "midudev (https://midu.dev)",
   "license": "FSL-1.1-MIT",
-  "packageManager": "pnpm@11.5.0",
+  "packageManager": "bun@1.5.0",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -41,8 +41,17 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@cloudflare/vite-plugin": "^2.0.3",
-    "cf": "^1.2.0",
+    "cf": "^1.4.0",
     "typescript": "6.0.3",
     "bun-types": "1.5.0"
+  },
+  "trustedDependencies": ["esbuild", "workerd"],
+  "overrides": {
+    "domutils@3": "4.1.2",
+    "css-what@7": "8.1.0",
+    "undici@>=8 <8.12.2": "8.13.1",
+    "semver@>=7 <7.8.6": "7.8.6",
+    "fast-uri@>=3 <3.1.9": "3.1.9",
+    "miniflare>sharp": "-"
   }
 }

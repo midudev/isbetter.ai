@@ -31,24 +31,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --trust-lockfile
+        run: bun install --frozen-lockfile
 
       - name: Run unit tests
-        run: pnpm test
+        run: bun run test
 
       - name: Type-check
-        run: pnpm check
+        run: bun run check
 
       - name: Build
-        run: pnpm build
+        run: bun run build
 
       # Same command Workers Builds runs on main, minus the upload.
       - name: Validate deploy
-        run: pnpm exec cf deploy --prebuilt --dry-run
+        run: bunx cf deploy --prebuilt --dry-run

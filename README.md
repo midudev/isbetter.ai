@@ -10,7 +10,7 @@ Two models get the same prompt. You don't know which is which. Pick the better r
 
 - **Blind duels** — compare two anonymous outputs (web pages, games, 3D scenes, animated explainers, SVG or short text answers), vote with ← / →, then see which models made them. Votes need a Google sign-in; the pick survives the sign-in round trip.
 - **Leaderboard** — Bradley–Terry scores with 95% intervals, per category, next to measured speed and cost per run (plus a score-vs-cost chart).
-- **Recorded battles** — every prompt with every model's output, code, timings, tokens and cost, recorded with `pnpm record`.
+- **Recorded battles** — every prompt with every model's output, code, timings, tokens and cost, recorded with `bun run record`.
 - **Playground** — the original bring-your-own-keys arena at `/playground`:
 
 ### Playground
@@ -67,13 +67,13 @@ Enter a base URL such as `http://192.168.17.24:8080/v1` under Local. Bare privat
 
 ## Getting started
 
-Requirements: **Node.js ≥ 24** and [pnpm](https://pnpm.io).
+Requirements: **Node.js ≥ 24** and [Bun](https://bun.sh).
 
 ```sh
 git clone https://github.com/midudev/ai-battle.git
 cd ai-battle
-pnpm install
-pnpm dev
+bun install
+bun run dev
 ```
 
 Open `http://localhost:4321/playground`, press <kbd>K</kbd> to add at least one provider API key, pick your contenders and run a battle.
@@ -82,13 +82,13 @@ Open `http://localhost:4321/playground`, press <kbd>K</kbd> to add at least one 
 
 | Command | Action |
 | --- | --- |
-| `pnpm dev` | Start the local dev server at `localhost:4321` |
-| `pnpm build` | Build the production site to `./dist/` |
-| `pnpm preview` | Preview the production build locally |
-| `pnpm test` | Run the unit test suite (`bun test`) |
-| `pnpm check` | Type-check the project (`astro check`) |
-| `pnpm seed:dev [url]` | Fill the local dev site with sample prompts, runs, users and votes |
-| `pnpm record --target <url>` | Record the curated catalog through OpenRouter (see below) |
+| `bun run dev` | Start the local dev server at `localhost:4321` |
+| `bun run build` | Build the production site to `./dist/` |
+| `bun run preview` | Preview the production build locally |
+| `bun run test` | Run the unit test suite (`bun test`) |
+| `bun run check` | Type-check the project (`astro check`) |
+| `bun run seed:dev [url]` | Fill the local dev site with sample prompts, runs, users and votes |
+| `bun run record --target <url>` | Record the curated catalog through OpenRouter (see below) |
 
 ### Local setup (catalog, votes, sign-in)
 
@@ -101,11 +101,11 @@ cp .dev.vars.example .dev.vars        # then fill it in:
 #   ADMIN_EMAILS=you@example.com,dev@localhost
 #   GOOGLE_CLIENT_ID= / GOOGLE_CLIENT_SECRET=   (optional locally)
 npx cf d1 migrations apply 10f8e078-f740-4607-8043-aac144524e0f --local
-CF_REMOTE_BINDINGS=false pnpm exec astro dev --background  # local D1/R2, no remote AI session
-pnpm seed:dev http://localhost:4321   # default URL: http://localhost:4330
+CF_REMOTE_BINDINGS=false bunx astro dev --background  # local D1/R2, no remote AI session
+bun run seed:dev http://localhost:4321   # default URL: http://localhost:4330
 ```
 
-`pnpm seed:dev` only runs against `localhost` / `127.0.0.1`. It upserts and publishes 3 visual prompts (sample pages in `scripts/seed/samples/`) and 4 text classics with synthetic metrics through the admin API, then inserts 40 fake users (`seed-N@example.test`) and a few hundred votes straight into the local D1 so the leaderboard has data. Re-running it is safe: existing runs are skipped and users/votes use `INSERT OR IGNORE`.
+`bun run seed:dev` only runs against `localhost` / `127.0.0.1`. It upserts and publishes 3 visual prompts (sample pages in `scripts/seed/samples/`) and 4 text classics with synthetic metrics through the admin API, then inserts 40 fake users (`seed-N@example.test`) and a few hundred votes straight into the local D1 so the leaderboard has data. Re-running it is safe: existing runs are skipped and users/votes use `INSERT OR IGNORE`.
 
 **Signing in locally:** without Google credentials, open `http://localhost:4321/auth/dev?returnTo=/` to sign in as `dev@localhost` (an admin if listed in `ADMIN_EMAILS`). The route only exists under `astro dev` and returns 404 in production builds. Session cookies are `Secure`; Chrome and Firefox accept them on `http://localhost`, but Safari may not, so test sign-in with one of those.
 
@@ -167,9 +167,9 @@ Setup in the [Google Cloud console](https://console.cloud.google.com/apis/creden
 
 ```sh
 export OPENROUTER_API_KEY=sk-or-…          # localhost targets also read .dev.vars
-pnpm record --target http://localhost:4321 --dry-run            # show the plan
-pnpm record --target http://localhost:4321 --prompt tetris --model openai/gpt-6.1-sol
-ADMIN_TOKEN=… pnpm record --target https://isbetter.ai --publish --concurrency 3
+bun run record --target http://localhost:4321 --dry-run            # show the plan
+bun run record --target http://localhost:4321 --prompt tetris --model openai/gpt-6.1-sol
+ADMIN_TOKEN=… bun run record --target https://isbetter.ai --publish --concurrency 3
 ```
 
 Options: `--prompt` / `--model` (repeat or comma-separate), `--publish` (publish each prompt afterwards), `--force` (re-record existing pairs), `--dry-run`, `--concurrency N` (default 3), `--timeout SEC`, `--catalog PATH`. The model ids in `catalog.json` are OpenRouter ids — confirm them at [openrouter.ai/models](https://openrouter.ai/models) before a full run (the script warns about ids OpenRouter does not list).
@@ -188,7 +188,7 @@ npx cf workers secrets update GOOGLE_CLIENT_ID --worker isbetter-ai
 npx cf workers secrets update GOOGLE_CLIENT_SECRET --worker isbetter-ai
 ```
 
-Then deploy, and record content with `pnpm record --target https://isbetter.ai --publish`.
+Then deploy, and record content with `bun run record --target https://isbetter.ai --publish`.
 
 ## Project structure
 
@@ -198,8 +198,8 @@ Then deploy, and record content with `pnpm record --target https://isbetter.ai -
 ├── public/                # Static assets (favicon, fonts)
 ├── scripts/
 │   ├── catalog.json       # Prompts + models for the recording script
-│   ├── record.mjs         # Record the catalog through OpenRouter (pnpm record)
-│   └── seed-dev.mjs       # Seed the local dev site (pnpm seed:dev)
+│   ├── record.mjs         # Record the catalog through OpenRouter (bun run record)
+│   └── seed-dev.mjs       # Seed the local dev site (bun run seed:dev)
 ├── src/
 │   ├── components/        # Arena components + site/ (duel, leaderboard, cards, charts, logo)
 │   ├── layouts/           # Site layout: header, footer, sign-in sheet, meta tags

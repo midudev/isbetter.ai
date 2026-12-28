@@ -5,7 +5,7 @@
 //   2. ~40 fake users and a few hundred blind-duel votes inserted straight into
 //      the local D1 (cf d1 raw --local) so the leaderboard has data.
 //
-// Usage: pnpm seed:dev [baseUrl]        (default http://localhost:4330)
+// Usage: bun run seed:dev [baseUrl]        (default http://localhost:4330)
 // Needs ADMIN_TOKEN in .dev.vars (or the environment) and a dev server that
 // was started after .dev.vars existed. Safe to re-run: prompts are upserted,
 // models that already have an active run are skipped, users/votes use
