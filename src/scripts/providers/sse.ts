@@ -20,9 +20,13 @@ function parseFrame(frame: string): SSEEvent | null {
 
 export class SSEDecoder {
   private buffer = "";
+  private pendingCR = false;
 
   push(chunk: string): SSEEvent[] {
-    this.buffer += chunk.replace(/\r\n?/g, "\n");
+    let text = (this.pendingCR ? "\r" : "") + chunk;
+    this.pendingCR = text.endsWith("\r");
+    if (this.pendingCR) text = text.slice(0, -1);
+    this.buffer += text.replace(/\r\n?/g, "\n");
     const frames = this.buffer.split("\n\n");
     this.buffer = frames.pop() || "";
     return frames.map(parseFrame).filter((event): event is SSEEvent => event !== null);
@@ -30,6 +34,10 @@ export class SSEDecoder {
 
   finish(chunk = ""): SSEEvent[] {
     const events = this.push(chunk);
+    if (this.pendingCR) {
+      this.pendingCR = false;
+      this.buffer += "\n";
+    }
     const final = parseFrame(this.buffer);
     this.buffer = "";
     if (final) events.push(final);

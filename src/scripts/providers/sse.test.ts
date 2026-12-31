@@ -21,4 +21,28 @@ describe("SSEDecoder", () => {
       { event: "update", data: "first\nsecond" },
     ]);
   });
+
+  it("does not split an event when a CRLF is divided across chunks", () => {
+    const decoder = new SSEDecoder();
+    expect(decoder.push('data: {"a":\r')).toEqual([]);
+    expect(decoder.push("\ndata: 1}\r\n\r\n")).toEqual([
+      { event: "message", data: '{"a":\n1}' },
+    ]);
+  });
+
+  it("flushes a final event when the stream ends with a lone CR", () => {
+    const decoder = new SSEDecoder();
+    expect(decoder.push("data: hello\r")).toEqual([]);
+    expect(decoder.finish()).toEqual([{ event: "message", data: "hello" }]);
+    expect(decoder.finish()).toEqual([]);
+  });
+
+  it("handles CRLF and LF line endings within a chunk", () => {
+    expect(decodeSSEText("data: first\r\ndata: second\r\n\r\n")).toEqual([
+      { event: "message", data: "first\nsecond" },
+    ]);
+    expect(decodeSSEText("data: first\ndata: second\n\n")).toEqual([
+      { event: "message", data: "first\nsecond" },
+    ]);
+  });
 });
